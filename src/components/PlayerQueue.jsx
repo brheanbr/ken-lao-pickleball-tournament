@@ -14,13 +14,15 @@ export default function PlayerQueue({ players, onRemove }) {
           <span className="player-name">{player.name}</span>
           <span className="games">{gamesPlayed(player)} GP</span>
           <SkillBadge skill={player.skill} />
-          <button
-            className="text-button danger"
-            onClick={() => onRemove(player.id)}
-            aria-label={`Remove ${player.name}`}
-          >
-            Remove
-          </button>
+          {onRemove && (
+            <button
+              className="text-button danger"
+              onClick={() => onRemove(player.id)}
+              aria-label={`Remove ${player.name}`}
+            >
+              Remove
+            </button>
+          )}
         </li>
       ))}
     </ol>

@@ -9,13 +9,16 @@ export default function ConfirmDialog({
   title,
   children,
   confirmLabel = 'Confirm',
+  confirmDisabled = false,
+  focusConfirm = true,
   onConfirm,
   onCancel,
 }) {
   const confirmRef = useRef(null);
 
   useEffect(() => {
-    confirmRef.current?.focus();
+    // A dialog with its own input focuses that instead (via autoFocus).
+    if (focusConfirm) confirmRef.current?.focus();
     // Stop the page scrolling behind the dialog on phones.
     const { overflow } = document.body.style;
     document.body.style.overflow = 'hidden';
@@ -47,7 +50,12 @@ export default function ConfirmDialog({
           <button type="button" className="ghost" onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" ref={confirmRef} onClick={onConfirm}>
+          <button
+            type="button"
+            ref={confirmRef}
+            onClick={onConfirm}
+            disabled={confirmDisabled}
+          >
             {confirmLabel}
           </button>
         </div>

@@ -1,25 +1,29 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import { useReducer } from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App from './App';
+import { tournamentReducer, initialState } from '../state/tournamentReducer';
+import TournamentView from './TournamentView';
+
+// Runs the view against a local reducer in place of the live server.
+function LocalEvent({ canEdit = true, initial = initialState }) {
+  const [state, dispatch] = useReducer(tournamentReducer, initial);
+  return <TournamentView state={state} dispatch={dispatch} canEdit={canEdit} />;
+}
 
 async function addPlayer(user, name) {
   await user.type(screen.getByLabelText('Player name'), name);
   await user.click(screen.getByRole('button', { name: 'Add to Queue' }));
 }
 
-describe('App', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
+describe('TournamentView', () => {
   // Vitest globals are off, so Testing Library can't clean up on its own.
   afterEach(cleanup);
 
   it('clears the court and calls up the next matchup after a result is recorded', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    render(<LocalEvent />);
 
     for (const name of ['P1', 'P2', 'P3', 'P4', 'P5']) {
       await addPlayer(user, name);
@@ -53,7 +57,7 @@ describe('App', () => {
 
   it('keeps the match going when the result is cancelled', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    render(<LocalEvent />);
 
     for (const name of ['P1', 'P2', 'P3', 'P4']) {
       await addPlayer(user, name);
@@ -67,5 +71,31 @@ describe('App', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByLabelText('Score for P1 & P2').value).toBe('11');
     expect(screen.getByText('No matches played yet.')).toBeTruthy();
+  });
+
+  it('shows viewers the event without any controls', () => {
+    let state = initialState;
+    for (const id of ['1', '2', '3', '4', '5']) {
+      state = tournamentReducer(state, {
+        type: 'ADD_PLAYER',
+        player: { id, name: `P${id}`, skill: 'Beginner' },
+      });
+    }
+    state = tournamentReducer(state, {
+      type: 'START_MATCH',
+      courtId: 1,
+      startedAt: new Date().toISOString(),
+    });
+    render(<LocalEvent canEdit={false} initial={state} />);
+
+    // The event is visible...
+    expect(screen.getByText('P1 & P2')).toBeTruthy();
+    expect(screen.getByLabelText('Time in play')).toBeTruthy();
+    // ...but nothing that changes it.
+    expect(screen.queryByLabelText('Player name')).toBeNull();
+    expect(screen.queryByLabelText('Score for P1 & P2')).toBeNull();
+    for (const name of [/Reset Event/, /Add Court/, /Start Match/, /Remove/, /Change matchup/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
   });
 });

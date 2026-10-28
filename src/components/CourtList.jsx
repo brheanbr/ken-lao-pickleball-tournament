@@ -4,6 +4,7 @@ export default function CourtList({
   courts,
   players,
   queuedPlayers,
+  canEdit,
   onStart,
   onFinish,
   onChangeMatchup,
@@ -18,15 +19,18 @@ export default function CourtList({
           court={court}
           players={court.playerIds?.map((id) => players[id])}
           queuedPlayers={queuedPlayers}
+          canEdit={canEdit}
           onStart={() => onStart(court.id)}
           onFinish={(scores) => onFinish(court.id, scores)}
           onChangeMatchup={(playerIds) => onChangeMatchup(court.id, playerIds)}
           onRemove={() => onRemove(court.id)}
         />
       ))}
-      <button className="add-court" onClick={onAdd}>
-        + Add Court
-      </button>
+      {canEdit && (
+        <button className="add-court" onClick={onAdd}>
+          + Add Court
+        </button>
+      )}
     </div>
   );
 }

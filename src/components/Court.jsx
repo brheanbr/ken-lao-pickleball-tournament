@@ -17,6 +17,7 @@ export default function Court({
   court,
   players,
   queuedPlayers,
+  canEdit,
   onStart,
   onFinish,
   onChangeMatchup,
@@ -29,7 +30,7 @@ export default function Court({
     setIsEditing(false);
   }
 
-  if (isEditing) {
+  if (isEditing && canEdit) {
     return (
       <div className="court court-editing">
         <CourtHeader courtId={court.id} label="Edit matchup" />
@@ -48,34 +49,35 @@ export default function Court({
       <div className="court">
         <CourtHeader courtId={court.id} label="Open" />
         <p className="empty">Waiting for 4 players.</p>
-        <div className="court-actions">
-          <button className="text-button danger" onClick={onRemove}>
-            Remove court
-          </button>
-        </div>
+        {canEdit && (
+          <div className="court-actions">
+            <button className="text-button danger" onClick={onRemove}>
+              Remove court
+            </button>
+          </div>
+        )}
       </div>
     );
   }
 
   if (isPending(court)) {
-    const [teamA, teamB] = splitIntoTeams(players);
     return (
       <div className="court court-pending">
         <CourtHeader courtId={court.id} label="Next up" players={players} />
-        <div className="next-up">
-          <span className="team-names">{teamNames(teamA)}</span>
-          <div className="versus">vs</div>
-          <span className="team-names">{teamNames(teamB)}</span>
-        </div>
-        <button onClick={onStart}>Start Match</button>
-        <div className="court-actions">
-          <button className="text-button" onClick={() => setIsEditing(true)}>
-            Change matchup
-          </button>
-          <button className="text-button danger" onClick={onRemove}>
-            Remove court
-          </button>
-        </div>
+        <Matchup players={players} />
+        {canEdit && (
+          <>
+            <button onClick={onStart}>Start Match</button>
+            <div className="court-actions">
+              <button className="text-button" onClick={() => setIsEditing(true)}>
+                Change matchup
+              </button>
+              <button className="text-button danger" onClick={onRemove}>
+                Remove court
+              </button>
+            </div>
+          </>
+        )}
       </div>
     );
   }
@@ -88,12 +90,29 @@ export default function Court({
         players={players}
         startedAt={court.startedAt}
       />
-      <ScoreForm players={players} onSubmit={onFinish} />
-      <div className="court-actions">
-        <button className="text-button" onClick={() => setIsEditing(true)}>
-          Change matchup
-        </button>
-      </div>
+      {canEdit ? (
+        <>
+          <ScoreForm players={players} onSubmit={onFinish} />
+          <div className="court-actions">
+            <button className="text-button" onClick={() => setIsEditing(true)}>
+              Change matchup
+            </button>
+          </div>
+        </>
+      ) : (
+        <Matchup players={players} />
+      )}
+    </div>
+  );
+}
+
+function Matchup({ players }) {
+  const [teamA, teamB] = splitIntoTeams(players);
+  return (
+    <div className="next-up">
+      <span className="team-names">{teamNames(teamA)}</span>
+      <div className="versus">vs</div>
+      <span className="team-names">{teamNames(teamB)}</span>
     </div>
   );
 }
