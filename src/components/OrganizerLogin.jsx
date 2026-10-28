@@ -21,7 +21,7 @@ export default function OrganizerLogin({ organizer }) {
   if (isOrganizer) {
     return (
       <button className="ghost" onClick={lock}>
-        Lock
+        Logout
       </button>
     );
   }
@@ -34,12 +34,12 @@ export default function OrganizerLogin({ organizer }) {
   return (
     <>
       <button className="ghost" onClick={() => setIsOpen(true)}>
-        Organizer
+        Admin
       </button>
       {isOpen && (
         <ConfirmDialog
-          title="Organizer sign-in"
-          confirmLabel={authPending ? 'Checking…' : 'Unlock'}
+          title="Admin login"
+          confirmLabel={authPending ? 'Checking…' : 'Login'}
           confirmDisabled={!pin || authPending}
           focusConfirm={false}
           onConfirm={handleSubmit}
@@ -47,12 +47,12 @@ export default function OrganizerLogin({ organizer }) {
         >
           <form className="organizer-form" onSubmit={handleSubmit}>
             <p className="dialog-note">
-              Enter the organizer passcode to add players, run courts and record results.
+              Enter the admin passcode to add players, run courts and record results.
             </p>
             <input
               type="password"
               autoComplete="current-password"
-              aria-label="Organizer passcode"
+              aria-label="Admin passcode"
               placeholder="Passcode"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
