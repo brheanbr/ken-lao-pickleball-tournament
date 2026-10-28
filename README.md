@@ -5,7 +5,14 @@ courts fill automatically, and every result feeds a live leaderboard.
 
 ## Getting started
 
-Requires Node 22 or newer (Cloudflare's tools need it).
+Requires Node 22 or newer (Cloudflare's tools need it). The easiest way to get it for just
+this project is [fnm](https://github.com/Schniz/fnm), which reads `.node-version`:
+
+```bash
+brew install fnm && fnm install 22
+echo 'eval "$(fnm env --use-on-cd --version-file-strategy=recursive --shell zsh)"' >> ~/.zshrc
+# then open a new terminal in this folder: node -v → v22
+```
 
 ```bash
 npm install
