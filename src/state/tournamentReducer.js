@@ -14,7 +14,7 @@ export const initialState = {
 // A court is open (no players), pending (next matchup called, waiting for
 // players to walk on) or playing (match in progress, accepting a result).
 function openCourt(id) {
-  return { id, playerIds: null, status: null };
+  return { id, playerIds: null, status: null, startedAt: null };
 }
 
 export const isPending = (court) => court.playerIds !== null && court.status === 'pending';
@@ -61,7 +61,9 @@ function applyAction(state, action) {
       return {
         ...state,
         courts: state.courts.map((c) =>
-          c.id === action.courtId && isPending(c) ? { ...c, status: 'playing' } : c
+          c.id === action.courtId && isPending(c)
+            ? { ...c, status: 'playing', startedAt: action.startedAt }
+            : c
         ),
       };
 
@@ -103,7 +105,10 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
     courtId,
     teams: [teamNames(teamA), teamNames(teamB)],
     scores: [scoreA, scoreB],
+    // Courts started before timing existed have no start time.
+    startedAt: court.startedAt ?? null,
     finishedAt,
+    durationMs: court.startedAt ? Date.parse(finishedAt) - Date.parse(court.startedAt) : null,
   };
 
   // Players who just finished go to the back of the queue.

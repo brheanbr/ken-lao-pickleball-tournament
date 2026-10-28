@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isPending } from '../state/tournamentReducer';
 import { splitIntoTeams } from '../utils/matchmaking';
 import { isValidResult } from '../utils/results';
+import { formatDuration } from '../utils/time';
 import MatchupEditor from './MatchupEditor';
 import SkillBadge from './SkillBadge';
 
@@ -80,7 +81,12 @@ export default function Court({
 
   return (
     <div className="court court-active">
-      <CourtHeader courtId={court.id} label="In play" players={players} />
+      <CourtHeader
+        courtId={court.id}
+        label="In play"
+        players={players}
+        startedAt={court.startedAt}
+      />
       <ScoreForm players={players} onSubmit={onFinish} />
       <div className="court-actions">
         <button className="text-button" onClick={() => setIsEditing(true)}>
@@ -91,7 +97,7 @@ export default function Court({
   );
 }
 
-function CourtHeader({ courtId, label, players }) {
+function CourtHeader({ courtId, label, players, startedAt }) {
   const skills = new Set(players?.map((p) => p.skill));
 
   return (
@@ -99,10 +105,27 @@ function CourtHeader({ courtId, label, players }) {
       <div className="court-title">
         <h3>Court {courtId}</h3>
         <span className="status">{label}</span>
+        {startedAt && <MatchTimer startedAt={startedAt} />}
       </div>
       {skills.size === 1 && <SkillBadge skill={players[0].skill} />}
       {skills.size > 1 && <span className="status">Mixed levels</span>}
     </div>
+  );
+}
+
+// Counts up from the stored start time, so it stays correct after a refresh.
+function MatchTimer({ startedAt }) {
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <span className="match-timer" aria-label="Time in play">
+      ⏱ {formatDuration(now - Date.parse(startedAt))}
+    </span>
   );
 }
 

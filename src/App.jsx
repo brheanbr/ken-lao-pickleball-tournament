@@ -52,7 +52,13 @@ export default function App() {
             courts={state.courts}
             players={state.players}
             queuedPlayers={queuedPlayers}
-            onStart={(courtId) => dispatch({ type: 'START_MATCH', courtId })}
+            onStart={(courtId) =>
+              dispatch({
+                type: 'START_MATCH',
+                courtId,
+                startedAt: new Date().toISOString(),
+              })
+            }
             onFinish={(courtId, scores) =>
               dispatch({
                 type: 'FINISH_MATCH',
@@ -80,17 +86,19 @@ export default function App() {
         </section>
       </div>
 
-      <section className="panel">
-        <h2>Leaderboard</h2>
-        <Leaderboard players={allPlayers} />
-      </section>
+      <div className="layout layout-results">
+        <section className="panel">
+          <h2>Leaderboard</h2>
+          <Leaderboard players={allPlayers} />
+        </section>
 
-      <section className="panel">
-        <h2>
-          Match History <span className="count">{state.matchHistory.length}</span>
-        </h2>
-        <MatchHistory matches={state.matchHistory} />
-      </section>
+        <section className="panel">
+          <h2>
+            Match History <span className="count">{state.matchHistory.length}</span>
+          </h2>
+          <MatchHistory matches={state.matchHistory} />
+        </section>
+      </div>
     </main>
   );
 }

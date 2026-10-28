@@ -1,3 +1,5 @@
+import { formatDuration } from '../utils/time';
+
 const formatTime = (iso) =>
   new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
@@ -25,6 +27,9 @@ function MatchRow({ match }) {
     <li>
       <div className="match-meta">
         Match {match.id} · Court {match.courtId} · {formatTime(match.finishedAt)}
+        {match.durationMs != null && (
+          <span className="match-duration"> · ⏱ {formatDuration(match.durationMs)}</span>
+        )}
       </div>
       <div className="match-result">
         <span className={teamClass(0)}>{match.teams[0].join(' & ')}</span>

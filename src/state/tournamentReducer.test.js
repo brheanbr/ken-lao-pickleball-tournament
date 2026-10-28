@@ -12,15 +12,18 @@ function addPlayers(state, count, skill = 'Beginner', startId = 1) {
   return state;
 }
 
+const STARTED_AT = '2026-10-28T09:47:30.000Z';
+const FINISHED_AT = '2026-10-28T10:00:00.000Z';
+
 const startMatch = (state, courtId = 1) =>
-  tournamentReducer(state, { type: 'START_MATCH', courtId });
+  tournamentReducer(state, { type: 'START_MATCH', courtId, startedAt: STARTED_AT });
 
 const finishMatch = (state, scores = [11, 7], courtId = 1) =>
   tournamentReducer(state, {
     type: 'FINISH_MATCH',
     courtId,
     scores,
-    finishedAt: '2026-10-28T10:00:00.000Z',
+    finishedAt: FINISHED_AT,
   });
 
 describe('tournamentReducer', () => {
@@ -36,13 +39,35 @@ describe('tournamentReducer', () => {
       id: 1,
       playerIds: ['1', '2', '3', '4'],
       status: 'pending',
+      startedAt: null,
     });
     expect(state.queue).toEqual(['5']);
   });
 
-  it('starts a called-up match', () => {
+  it('starts a called-up match and records when it started', () => {
     const state = startMatch(addPlayers(initialState, 4));
     expect(state.courts[0].status).toBe('playing');
+    expect(state.courts[0].startedAt).toBe(STARTED_AT);
+  });
+
+  it('keeps the start time when the matchup changes mid-match', () => {
+    let state = startMatch(addPlayers(initialState, 5));
+    state = tournamentReducer(state, {
+      type: 'CHANGE_MATCHUP',
+      courtId: 1,
+      playerIds: ['1', '2', '3', '5'],
+    });
+    expect(state.courts[0].startedAt).toBe(STARTED_AT);
+  });
+
+  it('records no duration for a match started before timing existed', () => {
+    const started = startMatch(addPlayers(initialState, 4));
+    const legacy = {
+      ...started,
+      courts: started.courts.map((c) => ({ ...c, startedAt: undefined })),
+    };
+    const state = finishMatch(legacy);
+    expect(state.matchHistory[0]).toMatchObject({ startedAt: null, durationMs: null });
   });
 
   it('cannot record a result before the match starts', () => {
@@ -81,7 +106,9 @@ describe('tournamentReducer', () => {
           ['P3', 'P4'],
         ],
         scores: [11, 7],
-        finishedAt: '2026-10-28T10:00:00.000Z',
+        startedAt: STARTED_AT,
+        finishedAt: FINISHED_AT,
+        durationMs: 750_000, // 12:30
       },
     ]);
     // The court clears and calls up the next matchup. Player 5 waited
@@ -90,6 +117,7 @@ describe('tournamentReducer', () => {
       id: 1,
       playerIds: ['5', '1', '2', '3'],
       status: 'pending',
+      startedAt: null,
     });
     expect(state.queue).toEqual(['4']);
   });

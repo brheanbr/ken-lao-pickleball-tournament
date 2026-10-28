@@ -26,6 +26,13 @@
   --advanced: #f472b6;
   --advanced-soft: rgba(244, 114, 182, 0.15);
 
+  --gold: #fbbf24;
+  --gold-soft: rgba(251, 191, 36, 0.12);
+  --silver: #cbd5e1;
+  --silver-soft: rgba(203, 213, 225, 0.1);
+  --bronze: #d97706;
+  --bronze-soft: rgba(217, 119, 6, 0.12);
+
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.25);
 
   font-family: var(--font);
@@ -55,6 +62,13 @@
     --intermediate-soft: rgba(245, 158, 11, 0.14);
     --advanced: #be185d;
     --advanced-soft: rgba(236, 72, 153, 0.12);
+
+    --gold: #ca8a04;
+    --gold-soft: rgba(234, 179, 8, 0.14);
+    --silver: #64748b;
+    --silver-soft: rgba(100, 116, 139, 0.1);
+    --bronze: #b45309;
+    --bronze-soft: rgba(180, 83, 9, 0.1);
 
     --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
   }
@@ -123,6 +137,10 @@ h3 {
 
 .layout .panel {
   margin-bottom: 0;
+}
+
+.layout-results {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 @media (max-width: 860px) {
@@ -228,6 +246,25 @@ button.text-button.danger:hover {
   justify-content: space-between;
   gap: 24px;
   margin-bottom: 28px;
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.header-logo {
+  height: 88px;
+  width: auto;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+@media (max-width: 560px) {
+  .header-logo {
+    height: 64px;
+  }
 }
 
 .eyebrow {
@@ -444,6 +481,13 @@ h1 {
   color: var(--muted);
 }
 
+.match-timer {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+
 .team-row {
   display: flex;
   align-items: center;
@@ -492,8 +536,16 @@ h1 {
 }
 
 /* ---------- Leaderboard ---------- */
+/* Fixed row heights so exactly ten players show before the list scrolls. */
+.layout-results {
+  --lb-head: 38px;
+  --lb-row: 49px;
+  --results-height: calc(var(--lb-head) + 10 * var(--lb-row));
+}
+
 .table-wrap {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: var(--results-height);
 }
 
 .leaderboard {
@@ -503,18 +555,25 @@ h1 {
 }
 
 .leaderboard th {
-  padding: 0 12px 10px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--lb-head);
+  padding: 0 12px;
   text-align: left;
   font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
-  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  /* A shadow, not a border, so the line stays visible while sticky. */
+  box-shadow: inset 0 -1px 0 var(--border);
 }
 
 .leaderboard td {
-  padding: 10px 12px;
+  height: var(--lb-row);
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -542,15 +601,49 @@ h1 {
   border-radius: 50%;
 }
 
-.rank-1 {
-  background: var(--accent);
-  color: var(--on-accent);
+.trophy-gold {
+  color: var(--gold);
+  background: var(--gold-soft);
 }
 
-.rank-2,
-.rank-3 {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+.trophy-silver {
+  color: var(--silver);
+  background: var(--silver-soft);
+}
+
+.trophy-bronze {
+  color: var(--bronze);
+  background: var(--bronze-soft);
+}
+
+.row-gold td {
+  background: var(--gold-soft);
+}
+
+.row-silver td {
+  background: var(--silver-soft);
+}
+
+.row-bronze td {
+  background: var(--bronze-soft);
+}
+
+.row-gold td:first-child {
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+.row-silver td:first-child {
+  box-shadow: inset 3px 0 0 var(--silver);
+}
+
+.row-bronze td:first-child {
+  box-shadow: inset 3px 0 0 var(--bronze);
+}
+
+.row-gold .player-name,
+.row-silver .player-name,
+.row-bronze .player-name {
+  font-weight: 700;
 }
 
 .positive {
@@ -603,6 +696,8 @@ h1 {
   list-style: none;
   margin: 0;
   padding: 0;
+  max-height: var(--results-height);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
