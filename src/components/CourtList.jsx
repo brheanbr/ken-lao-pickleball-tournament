@@ -4,6 +4,7 @@ export default function CourtList({
   courts,
   players,
   queuedPlayers,
+  partners,
   canEdit,
   onStart,
   onFinish,
@@ -19,6 +20,7 @@ export default function CourtList({
           court={court}
           players={court.playerIds?.map((id) => players[id])}
           queuedPlayers={queuedPlayers}
+          partners={partners}
           canEdit={canEdit}
           onStart={() => onStart(court.id)}
           onFinish={(scores) => onFinish(court.id, scores)}

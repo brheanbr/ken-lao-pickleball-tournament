@@ -3,7 +3,9 @@ import { gamesPlayed } from '../utils/matchmaking';
 import ConfirmDialog from './ConfirmDialog';
 import SkillBadge from './SkillBadge';
 
-export default function PlayerQueue({ players, onHold, onRemove }) {
+const noPartner = () => null;
+
+export default function PlayerQueue({ players, partnerOf = noPartner, onHold, onRemove }) {
   const [confirmRemove, setConfirmRemove] = useState(null);
 
   if (players.length === 0) {
@@ -19,9 +21,9 @@ export default function PlayerQueue({ players, onHold, onRemove }) {
     <>
       <ol className="player-queue">
         {players.map((player, index) => (
-          <li key={player.id}>
+          <li key={player.id} className={partnerOf(player.id) ? 'teamed' : undefined}>
             <span className="position">{index + 1}</span>
-            <PlayerInfo player={player} />
+            <PlayerInfo player={player} partner={partnerOf(player.id)} />
             {(onHold || onRemove) && (
               <span className="queue-actions">
                 {onHold && (
@@ -60,6 +62,12 @@ export default function PlayerQueue({ players, onHold, onRemove }) {
             {confirmRemove.name} leaves the event for good and won't be matched again. Their
             record stays on the leaderboard, marked <strong>Out</strong>.
           </p>
+          {partnerOf(confirmRemove.id) && (
+            <p className="dialog-text">
+              Their Team-up with {partnerOf(confirmRemove.id).name} ends;{' '}
+              {partnerOf(confirmRemove.id).name} stays in Up Next.
+            </p>
+          )}
           <p className="dialog-note">
             Just taking a break? Use <strong>Hold</strong> instead, so they can come back in.
           </p>
@@ -69,8 +77,11 @@ export default function PlayerQueue({ players, onHold, onRemove }) {
   );
 }
 
-/** Name on top, level and games played underneath. */
-export function PlayerInfo({ player }) {
+/**
+ * Name on top, level and games played underneath, and who they're teamed up
+ * with, if anyone.
+ */
+export function PlayerInfo({ player, partner }) {
   return (
     <span className="queue-info">
       <span className="player-name">{player.name}</span>
@@ -78,6 +89,7 @@ export function PlayerInfo({ player }) {
         <SkillBadge skill={player.skill} />
         <span className="games">{gamesPlayed(player)} GP</span>
       </span>
+      {partner && <span className="team-chip">🤝 Team-up with {partner.name}</span>}
     </span>
   );
 }

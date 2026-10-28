@@ -13,10 +13,16 @@ const toScore = (value) => (value === '' ? NaN : Number(value));
 
 const teamNames = (team) => team.map((p) => p.name).join(' & ');
 
+const NO_PARTNERS = new Map();
+
+// True when this side is a Team-up pair: partners locked together.
+const isLockedPair = (team, partners) => partners.get(team[0].id) === team[1].id;
+
 export default function Court({
   court,
   players,
   queuedPlayers,
+  partners = NO_PARTNERS,
   canEdit,
   onStart,
   onFinish,
@@ -37,6 +43,7 @@ export default function Court({
         <MatchupEditor
           initialIds={court.playerIds}
           candidates={[...players, ...queuedPlayers]}
+          partners={partners}
           onSave={handleSaveMatchup}
           onCancel={() => setIsEditing(false)}
         />
@@ -65,7 +72,7 @@ export default function Court({
       <div className="court court-pending">
         <CourtHeader courtId={court.id} label="Next up" players={players} />
         <MatchedBy rule={court.matchedBy} />
-        <Matchup players={players} />
+        <Matchup players={players} partners={partners} />
         {canEdit && (
           <>
             <button onClick={onStart}>Start Match</button>
@@ -94,7 +101,7 @@ export default function Court({
       <MatchedBy rule={court.matchedBy} />
       {canEdit ? (
         <>
-          <ScoreForm players={players} onSubmit={onFinish} />
+          <ScoreForm players={players} partners={partners} onSubmit={onFinish} />
           <div className="court-actions">
             <button className="text-button" onClick={() => setIsEditing(true)}>
               Change matchup
@@ -102,7 +109,7 @@ export default function Court({
           </div>
         </>
       ) : (
-        <Matchup players={players} />
+        <Matchup players={players} partners={partners} />
       )}
     </div>
   );
@@ -121,14 +128,30 @@ function MatchedBy({ rule }) {
   return label ? <span className={`matched-by matched-by-${rule}`}>{label}</span> : null;
 }
 
-function Matchup({ players }) {
+function Matchup({ players, partners }) {
   const [teamA, teamB] = splitIntoTeams(players);
   return (
     <div className="next-up">
-      <span className="team-names">{teamNames(teamA)}</span>
+      <span className="team-names">
+        {teamNames(teamA)}
+        <TeamUpTag team={teamA} partners={partners} />
+      </span>
       <div className="versus">vs</div>
-      <span className="team-names">{teamNames(teamB)}</span>
+      <span className="team-names">
+        {teamNames(teamB)}
+        <TeamUpTag team={teamB} partners={partners} />
+      </span>
     </div>
+  );
+}
+
+/** Marks a side that is a Team-up pair, playing together all session. */
+function TeamUpTag({ team, partners }) {
+  if (!isLockedPair(team, partners)) return null;
+  return (
+    <span className="team-up-tag" title="These partners are teamed up for the session">
+      🤝 Team-up
+    </span>
   );
 }
 
@@ -164,7 +187,7 @@ function MatchTimer({ startedAt }) {
   );
 }
 
-function ScoreForm({ players, onSubmit }) {
+function ScoreForm({ players, partners, onSubmit }) {
   const [scores, setScores] = useState(EMPTY_SCORES);
   const [teamA, teamB] = splitIntoTeams(players);
   const [scoreA, scoreB] = scores.map(toScore);
@@ -189,9 +212,9 @@ function ScoreForm({ players, onSubmit }) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <TeamRow team={teamA} score={scores[0]} onChange={(v) => setScore(0, v)} />
+      <TeamRow team={teamA} partners={partners} score={scores[0]} onChange={(v) => setScore(0, v)} />
       <div className="versus">vs</div>
-      <TeamRow team={teamB} score={scores[1]} onChange={(v) => setScore(1, v)} />
+      <TeamRow team={teamB} partners={partners} score={scores[1]} onChange={(v) => setScore(1, v)} />
       <button type="submit" className="record-button" disabled={!canSubmit}>
         Record Result
       </button>
@@ -222,12 +245,15 @@ function ResultLine({ team, score, won }) {
   );
 }
 
-function TeamRow({ team, score, onChange }) {
+function TeamRow({ team, partners, score, onChange }) {
   const names = teamNames(team);
 
   return (
     <div className="team-row">
-      <span className="team-names">{names}</span>
+      <span className="team-names">
+        {names}
+        <TeamUpTag team={team} partners={partners} />
+      </span>
       <input
         type="number"
         min="0"

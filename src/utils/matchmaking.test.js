@@ -3,6 +3,7 @@ import { SKILL_LEVELS } from '../constants/skillLevels';
 import { initialState, isPending, tournamentReducer } from '../state/tournamentReducer';
 import {
   buildMeetings,
+  buildPartners,
   findNextMatch,
   gamesPlayed,
   MATCH_MODES,
@@ -165,6 +166,58 @@ describe('latecomers', () => {
   });
 });
 
+describe('Team-up pairs', () => {
+  const partnersOf = (...pairs) => buildPartners(pairs);
+  const sideOf = (match, id) => Math.floor(ids(match).indexOf(id) / 2);
+
+  it('keeps a pair together on one side in every mode', () => {
+    const queue = [1, 2, 3, 4, 5, 6].map((id) => player(id, id % 2 ? 'Beginner' : 'Advanced'));
+    const partners = partnersOf([2, 5]);
+    for (const mode of MATCH_MODES) {
+      const match = findNextMatch(queue, { mode, partners });
+      if (ids(match).includes(2)) {
+        expect(ids(match)).toContain(5);
+        expect(sideOf(match, 2)).toBe(sideOf(match, 5));
+      }
+    }
+  });
+
+  it('plays a pair against two single players', () => {
+    const queue = [1, 2, 3, 4].map((id) => player(id, 'Beginner'));
+    const match = findNextMatch(queue, { partners: partnersOf([3, 4]) });
+    expect(ids(match)).toEqual([3, 4, 1, 2]);
+  });
+
+  it('plays a pair against another pair', () => {
+    const queue = [1, 2, 3, 4].map((id) => player(id, 'Beginner'));
+    const match = findNextMatch(queue, { partners: partnersOf([1, 3], [2, 4]) });
+    expect(ids(match)).toEqual([1, 3, 2, 4]);
+  });
+
+  it("doesn't split a pair when only one spot is left; they wait for the next match", () => {
+    // 1–3 have the fewest games and must play; the pair 4+5 can't fit beside
+    // them, so the next single (6) completes the match.
+    const queue = [
+      player(1, 'Beginner', 0),
+      player(2, 'Beginner', 0),
+      player(3, 'Beginner', 0),
+      player(4, 'Beginner', 1),
+      player(5, 'Beginner', 1),
+      player(6, 'Beginner', 1),
+    ];
+    const match = findNextMatch(queue, { partners: partnersOf([4, 5]) });
+    expect(ids(match).sort()).toEqual([1, 2, 3, 6]);
+  });
+
+  it('still makes a match when the only way is to include a pair', () => {
+    const queue = [1, 2, 3, 4, 5].map((id) => player(id, 'Beginner'));
+    // Three singles (1, 2, 3) and one pair (4+5): the pair plays with two of them.
+    const match = findNextMatch(queue, { partners: partnersOf([4, 5]) });
+    expect(ids(match).slice(0, 2)).toEqual([4, 5]);
+    expect(ids(match).slice(2)).toEqual([1, 2]);
+  });
+});
+
 describe('pickMode', () => {
   it('splits rolls in proportion to the weights', () => {
     expect(pickMode(0, [80, 10, 10])).toBe('games');
@@ -291,6 +344,49 @@ describe('matchmaking over a long session', () => {
     const others = Object.values(state.players).filter((p) => p.id !== 'late').map(gained);
     // Over the same stretch, the latecomer plays no more than anyone else did.
     expect(gained(state.players.late)).toBeLessThanOrEqual(Math.max(...others));
+  });
+
+  it('keeps Team-up pairs together and turns fair over a long session', () => {
+    const rng = seededRandom(11);
+    const act = (state, action) =>
+      tournamentReducer(state, {
+        ...action,
+        match: { seed: Math.floor(rng() * 2 ** 32), weights: [80, 10, 10] },
+      });
+
+    // 12 players on 2 courts; 1+2 and 3+4 team up before play starts.
+    let state = initialState;
+    for (const id of ['1', '2', '3', '4']) {
+      state = act(state, { type: 'ADD_PLAYER', player: { id, name: `P${id}`, skill: SKILL_LEVELS[Number(id) % 3] } });
+      state = act(state, { type: 'HOLD_PLAYER', playerId: id });
+    }
+    state = act(state, { type: 'TEAM_UP', playerIds: ['1', '2'] });
+    state = act(state, { type: 'TEAM_UP', playerIds: ['3', '4'] });
+    for (let i = 5; i <= 12; i++) {
+      state = act(state, { type: 'ADD_PLAYER', player: { id: String(i), name: `P${i}`, skill: SKILL_LEVELS[i % 3] } });
+    }
+
+    const inPlay = [];
+    let maxGap = 0;
+    while (state.matchHistory.length < 200) {
+      for (const court of state.courts.filter(isPending)) {
+        state = act(state, { type: 'START_MATCH', courtId: court.id, startedAt: 'x' });
+        inPlay.push(court.id);
+      }
+      state = act(state, { type: 'FINISH_MATCH', courtId: inPlay.shift(), scores: [11, 7], finishedAt: 'y' });
+      const turns = Object.values(state.players).map(turnsTaken);
+      maxGap = Math.max(maxGap, Math.max(...turns) - Math.min(...turns));
+    }
+
+    // Partners were on the same side of every match they played.
+    for (const { playerIds } of state.matchHistory) {
+      for (const [a, b] of [['1', '2'], ['3', '4']]) {
+        if (playerIds.includes(a)) {
+          expect(Math.floor(playerIds.indexOf(a) / 2)).toBe(Math.floor(playerIds.indexOf(b) / 2));
+        }
+      }
+    }
+    expect(maxGap).toBeLessThanOrEqual(1);
   });
 });
 

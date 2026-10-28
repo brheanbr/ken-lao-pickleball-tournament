@@ -1,30 +1,139 @@
+import { useState } from 'react';
+import ConfirmDialog from './ConfirmDialog';
 import { PlayerInfo } from './PlayerQueue';
+
+const noPartner = () => null;
 
 /**
  * Players taking a break. They keep their records but aren't matched until
- * they're put back in the queue.
+ * they're put back in the queue. Two of them can be teamed up here to play
+ * as fixed partners for the rest of the session.
  */
-export default function OnHoldList({ players, onReturn }) {
-  if (players.length === 0) {
-    return <p className="empty">No players on hold.</p>;
+export default function OnHoldList({
+  players,
+  partnerOf = noPartner,
+  onReturn,
+  onTeamUp,
+  onCancelTeamUp,
+}) {
+  const [isTeamingUp, setIsTeamingUp] = useState(false);
+  const available = players.filter((p) => !partnerOf(p.id));
+
+  return (
+    <>
+      {onTeamUp && (
+        <div className="list-toolbar">
+          <button
+            className="ghost small"
+            onClick={() => setIsTeamingUp(true)}
+            disabled={available.length < 2}
+            title={available.length < 2 ? 'Put two players on hold to team them up' : undefined}
+          >
+            🤝 Team up
+          </button>
+        </div>
+      )}
+
+      {players.length === 0 ? (
+        <p className="empty">No players on hold.</p>
+      ) : (
+        <ul className="player-queue on-hold">
+          {players.map((player) => {
+            const partner = partnerOf(player.id);
+            return (
+              <li key={player.id} className={partner ? 'teamed' : undefined}>
+                <PlayerInfo player={player} partner={partner} />
+                {(onReturn || onCancelTeamUp) && (
+                  <span className="queue-actions">
+                    {onReturn && (
+                      <button
+                        className="text-button back-in"
+                        onClick={() => onReturn(player.id)}
+                        aria-label={
+                          partner
+                            ? `Put ${player.name} and ${partner.name} back in the queue`
+                            : `Put ${player.name} back in the queue`
+                        }
+                      >
+                        Back in
+                      </button>
+                    )}
+                    {partner && onCancelTeamUp && (
+                      <button
+                        className="text-button danger"
+                        onClick={() => onCancelTeamUp(player.id)}
+                        aria-label={`Cancel ${player.name} and ${partner.name}'s Team-up`}
+                      >
+                        Cancel team-up
+                      </button>
+                    )}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {isTeamingUp && (
+        <TeamUpDialog
+          players={available}
+          onConfirm={(ids) => {
+            onTeamUp(ids);
+            setIsTeamingUp(false);
+          }}
+          onCancel={() => setIsTeamingUp(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function TeamUpDialog({ players, onConfirm, onCancel }) {
+  const [picks, setPicks] = useState(['', '']);
+  const canTeamUp = picks[0] && picks[1] && picks[0] !== picks[1];
+
+  function setPick(index, id) {
+    setPicks((prev) => prev.map((p, i) => (i === index ? id : p)));
+  }
+
+  function handleSubmit(event) {
+    event?.preventDefault();
+    if (canTeamUp) onConfirm(picks);
   }
 
   return (
-    <ul className="player-queue on-hold">
-      {players.map((player) => (
-        <li key={player.id}>
-          <PlayerInfo player={player} />
-          {onReturn && (
-            <button
-              className="text-button back-in"
-              onClick={() => onReturn(player.id)}
-              aria-label={`Put ${player.name} back in the queue`}
-            >
-              Back in
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
+    <ConfirmDialog
+      title="Team up two players"
+      confirmLabel="Team up"
+      confirmDisabled={!canTeamUp}
+      focusConfirm={false}
+      onConfirm={handleSubmit}
+      onCancel={onCancel}
+    >
+      <form className="organizer-form" onSubmit={handleSubmit}>
+        <p className="dialog-note">
+          They&apos;ll play as partners for the rest of the session and join the end of Up Next
+          together. Their own records still count as usual.
+        </p>
+        {[0, 1].map((index) => (
+          <select
+            key={index}
+            aria-label={`Player ${index + 1}`}
+            value={picks[index]}
+            onChange={(e) => setPick(index, e.target.value)}
+            autoFocus={index === 0}
+          >
+            <option value="">{`Player ${index + 1}…`}</option>
+            {players.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.skill}
+              </option>
+            ))}
+          </select>
+        ))}
+        {picks[0] && picks[0] === picks[1] && <p className="hint">Pick two different players.</p>}
+      </form>
+    </ConfirmDialog>
   );
 }

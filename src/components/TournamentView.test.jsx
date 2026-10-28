@@ -162,5 +162,62 @@ describe('TournamentView', () => {
     expect(screen.getByRole('heading', { name: /On Hold/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /back in the queue/ })).toBeNull();
   });
+
+  it('teams up two held players, shows who is partnered, and undoes it', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    await addPlayer(user, 'Gwen');
+    await addPlayer(user, 'Frank');
+
+    const panel = (name) => screen.getByRole('heading', { name }).parentElement;
+    const teamUp = async () => {
+      await user.click(screen.getByRole('button', { name: /Team up/ }));
+      const dialog = screen.getByRole('dialog', { name: 'Team up two players' });
+      await user.selectOptions(within(dialog).getByLabelText('Player 1'), 'Gwen · Beginner');
+      await user.selectOptions(within(dialog).getByLabelText('Player 2'), 'Frank · Beginner');
+      await user.click(within(dialog).getByRole('button', { name: 'Team up' }));
+    };
+
+    // Only players on hold can team up.
+    expect(screen.getByRole('button', { name: /Team up/ }).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Hold Gwen' }));
+    await user.click(screen.getByRole('button', { name: 'Hold Frank' }));
+    await teamUp();
+
+    // They're back in Up Next together, marked as partners.
+    expect(within(panel(/Up Next/)).getByText('🤝 Team-up with Frank')).toBeTruthy();
+    expect(within(panel(/Up Next/)).getByText('🤝 Team-up with Gwen')).toBeTruthy();
+
+    // Holding one holds both; there the Team-up can be cancelled.
+    await user.click(screen.getByRole('button', { name: 'Hold Gwen' }));
+    expect(within(panel(/On Hold/)).getByText('🤝 Team-up with Frank')).toBeTruthy();
+    expect(within(panel(/Up Next/)).getByText('No players waiting.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: "Cancel Gwen and Frank's Team-up" }));
+    expect(screen.queryByText(/Team-up with/)).toBeNull();
+
+    // Team up again; once called up, the court marks the pair.
+    await teamUp();
+    await addPlayer(user, 'Kat');
+    await addPlayer(user, 'Leo');
+    expect(screen.getByText('Gwen & Frank')).toBeTruthy();
+    expect(screen.getByText('🤝 Team-up')).toBeTruthy();
+  });
+
+  it('shows viewers who is teamed up, without the Team-up controls', () => {
+    let state = initialState;
+    for (const id of ['1', '2', '3']) {
+      state = tournamentReducer(state, {
+        type: 'ADD_PLAYER',
+        player: { id, name: `P${id}`, skill: 'Beginner' },
+      });
+      state = tournamentReducer(state, { type: 'HOLD_PLAYER', playerId: id });
+    }
+    state = tournamentReducer(state, { type: 'TEAM_UP', playerIds: ['1', '2'] });
+    render(<LocalEvent canEdit={false} initial={state} />);
+
+    expect(screen.getByText('🤝 Team-up with P2')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Team up/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cancel/ })).toBeNull();
+  });
 });
 

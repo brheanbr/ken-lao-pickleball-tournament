@@ -81,6 +81,62 @@ export function pickMode(roll, weights = DEFAULT_WEIGHTS) {
   return MATCH_MODES[weights.findLastIndex((w) => w > 0)];
 }
 
+const NO_PARTNERS = new Map();
+
+/** Maps each teamed-up player's id to their partner's, both ways. */
+export function buildPartners(teams = []) {
+  const partners = new Map();
+  for (const [a, b] of teams) {
+    partners.set(a, b);
+    partners.set(b, a);
+  }
+  return partners;
+}
+
+/**
+ * Groups the queue into units: single players, and teamed-up pairs placed at
+ * the first partner's spot. A pair is one unit so it is never split up.
+ */
+function groupIntoUnits(queue, partners) {
+  const units = [];
+  const grouped = new Set();
+  for (const player of queue) {
+    if (grouped.has(player.id)) continue;
+    const partner = queue.find((p) => p.id === partners.get(player.id));
+    const unit = partner ? [player, partner] : [player];
+    unit.forEach((p) => grouped.add(p.id));
+    units.push(unit);
+  }
+  return units;
+}
+
+const unitTurns = (unit) => Math.max(...unit.map(turnsTaken));
+const isPair = (unit) => unit.length === 2;
+
+/**
+ * Decides which teamed-up pairs play. Walking units from fewest turns, a pair
+ * only fits while two spots are free; otherwise it waits for the next match.
+ * If that walk can't fill a match, the fewest pairs that can are used.
+ */
+function choosePairs(units) {
+  let spots = PLAYERS_PER_MATCH;
+  const walked = [];
+  for (const unit of units) {
+    if (spots === 0) break;
+    if (unit.length > spots) continue;
+    walked.push(unit);
+    spots -= unit.length;
+  }
+  if (spots === 0) return walked.filter(isPair);
+
+  const pairs = units.filter(isPair);
+  const singles = units.length - pairs.length;
+  for (let count = 0; count <= Math.min(2, pairs.length); count++) {
+    if (singles >= PLAYERS_PER_MATCH - 2 * count) return pairs.slice(0, count);
+  }
+  return null;
+}
+
 /**
  * Picks the next doubles match from the queue (longest-waiting first).
  *
@@ -91,25 +147,57 @@ export function pickMode(roll, weights = DEFAULT_WEIGHTS) {
  * - The mode only decides who fills the remaining spots from the players
  *   at the boundary, so nobody is skipped for someone with more turns.
  *
+ * Teamed-up partners (see `partners`) always play together on one side; they
+ * take two spots and the rules above fill the rest with single players.
+ *
  * Returns players in team order [A, A, B, B], or null if fewer than four wait.
  */
-export function findNextMatch(queue, { mode = 'games', meetings = NO_MEETINGS } = {}) {
+export function findNextMatch(
+  queue,
+  { mode = 'games', meetings = NO_MEETINGS, partners = NO_PARTNERS } = {}
+) {
   if (queue.length < PLAYERS_PER_MATCH) return null;
 
   // Array sort is stable, so queue order (wait time) breaks every tie.
-  const [anchor, ...others] = [...queue].sort(byTurns);
-  const boundary = turnsTaken(others[PLAYERS_PER_MATCH - 2]);
+  const units = groupIntoUnits(queue, partners).sort((a, b) => unitTurns(a) - unitTurns(b));
+  const pairs = choosePairs(units);
+  if (!pairs) return null;
+
+  const pairPlayers = pairs.flat();
+  const singles = units.filter((u) => !isPair(u)).map(([p]) => p);
+  const needed = PLAYERS_PER_MATCH - pairPlayers.length;
+  const picked = pickSingles(singles, needed, units[0], pairPlayers, mode, meetings);
+
+  // Pairs keep their side; with no pairs the teams are balanced as usual.
+  if (pairs.length === 0) return bestSplit(picked, mode, meetings);
+  return [...pairPlayers, ...picked];
+}
+
+/**
+ * Chooses `needed` single players fairly. The first unit, if it's a single
+ * player, is the anchor and always plays; otherwise closeness is measured
+ * against the pair that is playing.
+ */
+function pickSingles(singles, needed, firstUnit, pairPlayers, mode, meetings) {
+  if (needed === 0) return [];
+
+  const anchor = isPair(firstUnit) ? null : firstUnit[0];
+  const reference = anchor ?? pairPlayers[0];
+  const others = singles.filter((p) => p !== anchor);
+  const openSpots = needed - (anchor ? 1 : 0);
+
+  const boundary = turnsTaken(others[openSpots - 1]);
   const certain = others.filter((p) => turnsTaken(p) < boundary);
   const tier = others.filter((p) => turnsTaken(p) === boundary);
 
-  const chosen = [anchor, ...certain];
-  const needed = PLAYERS_PER_MATCH - chosen.length;
+  const chosen = anchor ? [anchor, ...certain] : certain;
+  const remaining = needed - chosen.length;
   const picked =
     mode === 'fresh'
-      ? pickFreshest(tier, chosen, needed, meetings)
-      : [...tier].sort(TIER_ORDER[mode](anchor, meetings)).slice(0, needed);
+      ? pickFreshest(tier, [...pairPlayers, ...chosen], remaining, meetings)
+      : [...tier].sort(TIER_ORDER[mode](reference, meetings)).slice(0, remaining);
 
-  return bestSplit([...chosen, ...picked], mode, meetings);
+  return [...chosen, ...picked];
 }
 
 const TIER_ORDER = {

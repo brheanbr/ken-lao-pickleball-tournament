@@ -78,6 +78,15 @@ Pushing to `main` deploys automatically through Workers Builds.
   to the end of the queue, level with the players waiting (like a latecomer, so no catch-up
   games for the matches they missed).
 
+- **Team-up:** two players can lock in as partners for the rest of the session, e.g. to
+  practise with their tournament partner. Hold both, then press **🤝 Team up** in the On Hold
+  panel and pick them. They join the end of Up Next together and always play on the same
+  side (this overrides partner rotation), while each keeps their own record. A 🤝 chip in
+  Up Next and On Hold shows who's partnered with whom, and courts tag the pair "Team-up".
+  Holding either partner holds both; **Back in** returns both, and **Cancel team-up** (while
+  on hold) splits them. Removing a partner ends the Team-up; the other stays in Up Next.
+  Change matchup can't split a pair. A pair waits a match rather than be split when only one
+  spot is left.
 - **Remove:** takes a waiting player out of the event for good, after a confirmation. Their
   record stays on the leaderboard with a red **Out** badge; held players show an orange
   **On Hold** badge. The header's player count only includes players still taking part.

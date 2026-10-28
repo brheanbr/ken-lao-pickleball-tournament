@@ -339,5 +339,122 @@ describe('tournamentReducer', () => {
       expect(comeBack(state, '5').queue).toEqual(['5']);
     });
   });
+
+  describe('Team-up', () => {
+    const act = (state, action) => tournamentReducer(state, action);
+    const hold = (state, playerId) => act(state, { type: 'HOLD_PLAYER', playerId });
+    const teamUp = (state, a, b) => act(state, { type: 'TEAM_UP', playerIds: [a, b] });
+    const turns = (state, id) => {
+      const p = state.players[id];
+      return p.wins + p.losses + p.gamesOffset;
+    };
+
+    // 8 players: 1–4 are called up to court 1, 5–8 to court 2. Add 9–10 and
+    // hold them so they can team up.
+    function withTwoHeld() {
+      let state = addPlayers(initialState, 10);
+      state = hold(hold(state, '9'), '10');
+      return state;
+    }
+
+    it('teams up two players on hold and sends them to the end of the queue together', () => {
+      let state = withTwoHeld();
+      state = teamUp(state, '9', '10');
+      expect(state.teams).toEqual([['9', '10']]);
+      expect(state.onHold).toEqual([]);
+      expect(state.queue.slice(-2)).toEqual(['9', '10']);
+      expect(turns(state, '9')).toBe(turns(state, '10'));
+    });
+
+    it('only teams up two different players who are both on hold and not teamed', () => {
+      const state = withTwoHeld();
+      expect(teamUp(state, '9', '9')).toBe(state);
+      expect(teamUp(state, '9', '1')).toBe(state); // 1 is on court
+      const teamed = teamUp(hold(hold(teamUp(state, '9', '10'), '9'), '9'), '9', '10');
+      expect(teamed.teams).toEqual([['9', '10']]);
+    });
+
+    it('levels a pair to the same turns even if one has played more', () => {
+      // 5 goes on hold with no games; 4 plays a match first, then holds.
+      let state = hold(addPlayers(initialState, 6), '5');
+      state = finishMatch(startMatch(state));
+      state = hold(state, '4');
+      expect([turns(state, '4'), turns(state, '5')]).toEqual([1, 0]);
+
+      state = teamUp(state, '4', '5');
+      expect(turns(state, '4')).toBe(1);
+      expect(turns(state, '5')).toBe(1);
+    });
+
+    it('holds and returns partners together', () => {
+      let state = teamUp(withTwoHeld(), '9', '10');
+      state = hold(state, '10');
+      expect(state.onHold).toEqual(['10', '9']);
+      expect(state.queue).not.toContain('9');
+
+      state = act(state, { type: 'RETURN_PLAYER', playerId: '9' });
+      expect(state.onHold).toEqual([]);
+      expect(state.queue.slice(-2)).toEqual(['9', '10']);
+    });
+
+    it('cancels a Team-up only while both are on hold', () => {
+      let state = teamUp(withTwoHeld(), '9', '10');
+      expect(act(state, { type: 'CANCEL_TEAM_UP', playerId: '9' })).toBe(state);
+
+      state = hold(state, '9');
+      state = act(state, { type: 'CANCEL_TEAM_UP', playerId: '9' });
+      expect(state.teams).toEqual([]);
+      expect(state.onHold).toEqual(['9', '10']);
+    });
+
+    it('ends the Team-up when a partner is removed; the other stays queued', () => {
+      let state = teamUp(withTwoHeld(), '9', '10');
+      state = act(state, { type: 'REMOVE_PLAYER', playerId: '9' });
+      expect(state.teams).toEqual([]);
+      expect(state.players['9'].removed).toBe(true);
+      expect(state.queue).toContain('10');
+    });
+
+    it('calls partners up together on the same side', () => {
+      // Two pairs and four singles; play long enough for everyone to rotate.
+      let state = addPlayers(initialState, 8);
+      for (const id of ['9', '10', '11', '12']) {
+        state = act(state, { type: 'ADD_PLAYER', player: { id, name: `P${id}`, skill: 'Beginner' } });
+      }
+      for (const id of ['9', '10', '11', '12']) state = hold(state, id);
+      state = teamUp(teamUp(state, '9', '10'), '11', '12');
+
+      const sides = [];
+      for (let i = 0; i < 12; i++) {
+        state = finishMatch(startMatch(startMatch(state, 2), 1), [11, 4], 1);
+        for (const court of state.courts.filter((c) => c.playerIds)) {
+          const ids = court.playerIds;
+          for (const [a, b] of state.teams) {
+            if (ids.includes(a)) sides.push(Math.floor(ids.indexOf(a) / 2) === Math.floor(ids.indexOf(b) / 2));
+          }
+        }
+        state = finishMatch(state, [11, 6], 2);
+      }
+      expect(sides.length).toBeGreaterThan(0);
+      expect(sides.every(Boolean)).toBe(true);
+    });
+
+    it('rejects a hand-picked matchup that splits a pair', () => {
+      let state = teamUp(withTwoHeld(), '9', '10');
+      // Court 1 has 1–4 waiting to start; 9 and 10 are in the queue.
+      const split = act(state, { type: 'CHANGE_MATCHUP', courtId: 1, playerIds: ['9', '1', '10', '2'] });
+      expect(split).toBe(state);
+      const alone = act(state, { type: 'CHANGE_MATCHUP', courtId: 1, playerIds: ['9', '1', '2', '3'] });
+      expect(alone).toBe(state);
+      const together = act(state, { type: 'CHANGE_MATCHUP', courtId: 1, playerIds: ['9', '10', '1', '2'] });
+      expect(together.courts[0].playerIds).toEqual(['9', '10', '1', '2']);
+    });
+
+    it('works with events saved before Team-ups existed', () => {
+      const { teams: _ignored, ...older } = withTwoHeld();
+      const state = teamUp(older, '9', '10');
+      expect(state.teams).toEqual([['9', '10']]);
+    });
+  });
 });
 

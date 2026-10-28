@@ -746,6 +746,47 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Team-up ---------- */
+/* Partners sit next to each other in the lists; a shared accent edge and a
+   chip show who is teamed up with whom. */
+.player-queue li.teamed {
+  box-shadow: inset 3px 0 0 var(--accent-text);
+}
+
+/* Wraps rather than truncating: the partner's name is the point. */
+.team-chip {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.team-up-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  vertical-align: middle;
+  white-space: nowrap;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.list-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px 0 12px;
+}
+
+button.small {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
 .matched-by {
   align-self: flex-start;
   padding: 2px 8px;

@@ -1,4 +1,5 @@
 import { isPlaying } from '../state/tournamentReducer';
+import { buildPartners } from '../utils/matchmaking';
 import Header from './Header';
 import AddPlayerForm from './AddPlayerForm';
 import PlayerQueue from './PlayerQueue';
@@ -18,6 +19,9 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
   const queuedPlayers = state.queue.map((id) => state.players[id]);
   // Events saved before the hold list existed don't have one.
   const heldPlayers = (state.onHold ?? []).map((id) => state.players[id]);
+  // Team-up partners, looked up by player id.
+  const partners = buildPartners(state.teams ?? []);
+  const partnerOf = (id) => state.players[partners.get(id)] ?? null;
 
   function handleReset() {
     if (window.confirm('Reset the event? This clears all players, courts and results.')) {
@@ -53,6 +57,7 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
             courts={state.courts}
             players={state.players}
             queuedPlayers={queuedPlayers}
+            partners={partners}
             canEdit={canEdit}
             onStart={(courtId) =>
               dispatch({
@@ -83,6 +88,7 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
           </h2>
           <PlayerQueue
             players={queuedPlayers}
+            partnerOf={partnerOf}
             onHold={canEdit ? (playerId) => dispatch({ type: 'HOLD_PLAYER', playerId }) : null}
             onRemove={
               canEdit ? (playerId) => dispatch({ type: 'REMOVE_PLAYER', playerId }) : null
@@ -113,7 +119,12 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
           </h2>
           <OnHoldList
             players={heldPlayers}
+            partnerOf={partnerOf}
             onReturn={canEdit ? (playerId) => dispatch({ type: 'RETURN_PLAYER', playerId }) : null}
+            onTeamUp={canEdit ? (playerIds) => dispatch({ type: 'TEAM_UP', playerIds }) : null}
+            onCancelTeamUp={
+              canEdit ? (playerId) => dispatch({ type: 'CANCEL_TEAM_UP', playerId }) : null
+            }
           />
         </section>
       )}

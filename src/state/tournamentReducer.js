@@ -1,6 +1,7 @@
 import { PLAYERS_PER_MATCH } from '../constants/skillLevels';
 import {
   buildMeetings,
+  buildPartners,
   findNextMatch,
   pickMode,
   splitIntoTeams,
@@ -17,10 +18,26 @@ export const initialState = {
   courts: Array.from({ length: DEFAULT_COURT_COUNT }, (_, i) => openCourt(i + 1)),
   matchHistory: [], // finished matches, oldest first
   onHold: [], // player ids taking a break: kept with their stats, never matched
+  teams: [], // Team-up pairs [idA, idB]: partners for the rest of the session
 };
 
-// Events saved before the hold list existed don't have one.
+// Events saved before the hold list or Team-ups existed don't have them.
 const heldIds = (state) => state.onHold ?? [];
+const teamsOf = (state) => state.teams ?? [];
+
+/** The id of the player's Team-up partner, or null. */
+export function partnerOf(state, playerId) {
+  const team = teamsOf(state).find((t) => t.includes(playerId));
+  return team ? team.find((id) => id !== playerId) : null;
+}
+
+// The player and, if they have one, their Team-up partner: they move together.
+function withPartner(state, playerId) {
+  const partner = partnerOf(state, playerId);
+  return partner ? [playerId, partner] : [playerId];
+}
+
+const endTeamOf = (state, playerId) => teamsOf(state).filter((t) => !t.includes(playerId));
 
 // A court is open (no players), pending (next matchup called, waiting for
 // players to walk on) or playing (match in progress, accepting a result).
@@ -67,7 +84,7 @@ function applyAction(state, action) {
     case 'REMOVE_PLAYER': {
       // Only waiting players can be removed; players on court finish first.
       // They leave the event for good, but their record stays on the
-      // leaderboard (marked Out).
+      // leaderboard (marked Out). A Team-up ends; the partner stays queued.
       if (!state.queue.includes(action.playerId)) return state;
 
       const player = state.players[action.playerId];
@@ -75,20 +92,34 @@ function applyAction(state, action) {
         ...state,
         players: { ...state.players, [action.playerId]: { ...player, removed: true } },
         queue: state.queue.filter((id) => id !== action.playerId),
+        teams: endTeamOf(state, action.playerId),
       };
     }
 
-    case 'HOLD_PLAYER':
+    case 'HOLD_PLAYER': {
       // Only waiting players can be held; players on court finish first.
-      if (!state.queue.includes(action.playerId)) return state;
+      // A Team-up partner is held too.
+      const ids = withPartner(state, action.playerId);
+      if (!ids.every((id) => state.queue.includes(id))) return state;
       return {
         ...state,
-        queue: state.queue.filter((id) => id !== action.playerId),
-        onHold: [...heldIds(state), action.playerId],
+        queue: state.queue.filter((id) => !ids.includes(id)),
+        onHold: [...heldIds(state), ...ids],
       };
+    }
 
     case 'RETURN_PLAYER':
-      return returnPlayer(state, action.playerId);
+      return returnPlayers(state, withPartner(state, action.playerId));
+
+    case 'TEAM_UP':
+      return teamUp(state, action.playerIds);
+
+    case 'CANCEL_TEAM_UP': {
+      // Only while both partners are on hold; they stay there as singles.
+      const ids = withPartner(state, action.playerId);
+      if (ids.length !== 2 || !ids.every((id) => heldIds(state).includes(id))) return state;
+      return { ...state, teams: endTeamOf(state, action.playerId) };
+    }
 
     case 'START_MATCH':
       return {
@@ -176,24 +207,41 @@ function arrivalTurns(state) {
 }
 
 /**
- * Puts a player on hold back at the end of the queue. Like a latecomer, they
- * start level with the players waiting rather than catching up on the games
- * they missed; their turns never go down.
+ * Puts players on hold (one, or a Team-up pair together) back at the end of
+ * the queue. Like latecomers, they start level with the players waiting
+ * rather than catching up on games they missed, and a pair is levelled to the
+ * same turns so they stay together. Turns never go down.
  */
-function returnPlayer(state, playerId) {
-  if (!heldIds(state).includes(playerId)) return state;
+function returnPlayers(state, ids) {
+  if (!ids.every((id) => heldIds(state).includes(id))) return state;
 
-  const player = state.players[playerId];
-  const missedTurns = Math.max(0, arrivalTurns(state) - turnsTaken(player));
+  const level = Math.max(arrivalTurns(state), ...ids.map((id) => turnsTaken(state.players[id])));
+  const players = { ...state.players };
+  for (const id of ids) {
+    const player = players[id];
+    const missedTurns = level - turnsTaken(player);
+    players[id] = { ...player, gamesOffset: (player.gamesOffset ?? 0) + missedTurns };
+  }
   return {
     ...state,
-    players: {
-      ...state.players,
-      [playerId]: { ...player, gamesOffset: (player.gamesOffset ?? 0) + missedTurns },
-    },
-    queue: [...state.queue, playerId],
-    onHold: heldIds(state).filter((id) => id !== playerId),
+    players,
+    queue: [...state.queue, ...ids],
+    onHold: heldIds(state).filter((id) => !ids.includes(id)),
   };
+}
+
+/**
+ * Locks two players on hold together as partners for the rest of the session.
+ * They join the end of the queue side by side and always play on one side.
+ */
+function teamUp(state, playerIds) {
+  const [a, b] = playerIds ?? [];
+  const isValid =
+    a !== b &&
+    [a, b].every((id) => heldIds(state).includes(id) && !partnerOf(state, id));
+  if (!isValid) return state;
+
+  return returnPlayers({ ...state, teams: [...teamsOf(state), [a, b]] }, [a, b]);
 }
 
 function recordTeamResult(players, teamIds, pointsFor, pointsAgainst) {
@@ -227,7 +275,8 @@ function changeMatchup(state, courtId, playerIds) {
   const isValid =
     playerIds.length === PLAYERS_PER_MATCH &&
     new Set(playerIds).size === PLAYERS_PER_MATCH &&
-    playerIds.every((id) => available.has(id));
+    playerIds.every((id) => available.has(id)) &&
+    keepsTeamsTogether(state, playerIds);
   if (!isValid) return state;
 
   const bumped = current.filter((id) => !playerIds.includes(id));
@@ -238,6 +287,18 @@ function changeMatchup(state, courtId, playerIds) {
       c.id === courtId ? { ...c, playerIds, matchedBy: 'organizer' } : c
     ),
   };
+}
+
+/**
+ * True when every Team-up player in the lineup has their partner on the same
+ * side (slots 0–1 or 2–3).
+ */
+export function keepsTeamsTogether(state, playerIds) {
+  const side = (id) => Math.floor(playerIds.indexOf(id) / 2);
+  return playerIds.every((id) => {
+    const partner = partnerOf(state, id);
+    return !partner || (playerIds.includes(partner) && side(partner) === side(id));
+  });
 }
 
 // A playing court can't be removed so no match is lost. A pending court's
@@ -256,6 +317,7 @@ function removeCourt(state, courtId) {
 function fillOpenCourts(state, match) {
   let { queue, courts } = state;
   const random = match ? seededRandom(match.seed) : null;
+  const partners = buildPartners(teamsOf(state));
   let meetings = null;
 
   for (const court of state.courts) {
@@ -266,7 +328,9 @@ function fillOpenCourts(state, match) {
 
     const mode = random ? pickMode(random(), match.weights) : 'games';
     meetings ??= buildMeetings(state.matchHistory);
-    const matchIds = findNextMatch(waiting, { mode, meetings }).map((p) => p.id);
+    const picked = findNextMatch(waiting, { mode, meetings, partners });
+    if (!picked) break;
+    const matchIds = picked.map((p) => p.id);
 
     queue = queue.filter((id) => !matchIds.includes(id));
     courts = courts.map((c) =>
