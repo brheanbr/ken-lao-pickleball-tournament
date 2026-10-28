@@ -26,7 +26,7 @@ export default function PlayerQueue({ players, onHold, onRemove }) {
               <span className="queue-actions">
                 {onHold && (
                   <button
-                    className="text-button"
+                    className="text-button hold"
                     onClick={() => onHold(player.id)}
                     aria-label={`Hold ${player.name}`}
                   >
@@ -57,11 +57,11 @@ export default function PlayerQueue({ players, onHold, onRemove }) {
           onCancel={() => setConfirmRemove(null)}
         >
           <p className="dialog-text">
-            This deletes {confirmRemove.name} and all their records: wins, losses, points and
-            their place on the leaderboard. Their past matches stay in Match History by name.
+            {confirmRemove.name} leaves the event for good and won't be matched again. Their
+            record stays on the leaderboard, marked <strong>Out</strong>.
           </p>
           <p className="dialog-note">
-            Taking a break? Use <strong>Hold</strong> instead to keep their records.
+            Just taking a break? Use <strong>Hold</strong> instead, so they can come back in.
           </p>
         </ConfirmDialog>
       )}

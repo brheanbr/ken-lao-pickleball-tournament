@@ -8,7 +8,14 @@ const PODIUM = [
   { medal: 'bronze', label: '3rd place' },
 ];
 
-export default function Leaderboard({ players }) {
+/** Players who aren't in the rotation are marked: on hold, or out for good. */
+function StatusBadge({ player, heldIds }) {
+  if (player.removed) return <span className="status-badge status-out">Out</span>;
+  if (heldIds.includes(player.id)) return <span className="status-badge status-hold">On Hold</span>;
+  return null;
+}
+
+export default function Leaderboard({ players, heldIds = [] }) {
   if (players.length === 0) {
     return <p className="empty">Add players to see the rankings.</p>;
   }
@@ -29,32 +36,41 @@ export default function Leaderboard({ players }) {
           </tr>
         </thead>
         <tbody>
-          {rankPlayers(players).map((player, index) => (
-            <tr key={player.id} className={PODIUM[index] && `row-${PODIUM[index].medal}`}>
-              <td>
-                <Rank index={index} />
-              </td>
-              <td className="player-name" title={player.name}>
-                {/* On phones the Level column is hidden and the level sits under the name. */}
-                <span className="name-cell">
-                  <span className="name-text">{player.name}</span>
-                  <span className="show-narrow">
-                    <SkillBadge skill={player.skill} />
+          {rankPlayers(players).map((player, index) => {
+            const isMarked = player.removed || heldIds.includes(player.id);
+            return (
+              <tr key={player.id} className={PODIUM[index] && `row-${PODIUM[index].medal}`}>
+                <td>
+                  <Rank index={index} />
+                </td>
+                <td className="player-name" title={player.name}>
+                  {/* On phones the Level column is hidden and the level sits under the name. */}
+                  <span className="name-cell">
+                    <span className="name-line">
+                      <span className="name-text">{player.name}</span>
+                      <StatusBadge player={player} heldIds={heldIds} />
+                    </span>
+                    {/* On phones the badge takes the level word's place, so the
+                        name keeps its width; the bars still show the level. */}
+                    <span className="show-narrow narrow-meta">
+                      <SkillBadge skill={player.skill} showLabel={!isMarked} />
+                      <StatusBadge player={player} heldIds={heldIds} />
+                    </span>
                   </span>
-                </span>
-              </td>
-              <td className="hide-narrow">
-                <SkillBadge skill={player.skill} />
-              </td>
-              <td className="num hide-tiny">{gamesPlayed(player)}</td>
-              <td className="num">{player.wins}</td>
-              <td className="num">{player.losses}</td>
-              <td className="num">{Math.round(winRate(player) * 100)}%</td>
-              <td className="num">
-                <PointDiff value={pointDiff(player)} />
-              </td>
-            </tr>
-          ))}
+                </td>
+                <td className="hide-narrow">
+                  <SkillBadge skill={player.skill} />
+                </td>
+                <td className="num hide-tiny">{gamesPlayed(player)}</td>
+                <td className="num wins">{player.wins}</td>
+                <td className="num losses">{player.losses}</td>
+                <td className="num">{Math.round(winRate(player) * 100)}%</td>
+                <td className="num">
+                  <PointDiff value={pointDiff(player)} />
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

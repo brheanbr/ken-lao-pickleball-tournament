@@ -99,14 +99,14 @@ describe('TournamentView', () => {
     }
   });
 
-  it('asks before removing a player and their records', async () => {
+  it('asks before removing a player, and keeps their record marked Out', async () => {
     const user = userEvent.setup();
     render(<LocalEvent />);
     await addPlayer(user, 'Gwen');
 
     await user.click(screen.getByRole('button', { name: 'Remove Gwen' }));
     const dialog = screen.getByRole('dialog', { name: 'Remove Gwen?' });
-    expect(within(dialog).getByText(/all their records/)).toBeTruthy();
+    expect(within(dialog).getByText(/leaves the event for good/)).toBeTruthy();
 
     // Cancel keeps them.
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -117,6 +117,11 @@ describe('TournamentView', () => {
     await user.click(screen.getByRole('button', { name: 'Remove player' }));
     expect(screen.queryByRole('button', { name: 'Remove Gwen' })).toBeNull();
     expect(screen.getByText('No players waiting.')).toBeTruthy();
+    // Still on the leaderboard, marked Out.
+    const leaderboard = screen.getByRole('table');
+    expect(within(leaderboard).getByText('Gwen')).toBeTruthy();
+    // (Rendered twice: beside the name, and in the phone-only second line.)
+    expect(within(leaderboard).getAllByText('Out').length).toBeGreaterThan(0);
   });
 
   it('holds a player and puts them back in the queue', async () => {

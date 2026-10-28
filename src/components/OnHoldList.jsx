@@ -16,7 +16,7 @@ export default function OnHoldList({ players, onReturn }) {
           <PlayerInfo player={player} />
           {onReturn && (
             <button
-              className="text-button"
+              className="text-button back-in"
               onClick={() => onReturn(player.id)}
               aria-label={`Put ${player.name} back in the queue`}
             >

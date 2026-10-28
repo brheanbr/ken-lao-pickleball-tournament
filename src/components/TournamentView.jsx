@@ -12,7 +12,9 @@ import OnHoldList from './OnHoldList';
  * without any of the controls that change it.
  */
 export default function TournamentView({ state, dispatch, canEdit, status = 'live', organizer }) {
+  // Removed players stay on the leaderboard but no longer count as taking part.
   const allPlayers = Object.values(state.players);
+  const activePlayers = allPlayers.filter((p) => !p.removed);
   const queuedPlayers = state.queue.map((id) => state.players[id]);
   // Events saved before the hold list existed don't have one.
   const heldPlayers = (state.onHold ?? []).map((id) => state.players[id]);
@@ -26,7 +28,7 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
   return (
     <main className="app">
       <Header
-        playerCount={allPlayers.length}
+        playerCount={activePlayers.length}
         activeCourts={state.courts.filter(isPlaying).length}
         totalCourts={state.courts.length}
         matchesPlayed={state.matchHistory.length}
@@ -92,7 +94,7 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
       <div className="layout layout-results">
         <section className="panel">
           <h2>Leaderboard</h2>
-          <Leaderboard players={allPlayers} />
+          <Leaderboard players={allPlayers} heldIds={state.onHold ?? []} />
         </section>
 
         <section className="panel">

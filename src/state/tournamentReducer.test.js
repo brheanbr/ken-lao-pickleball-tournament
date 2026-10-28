@@ -178,11 +178,19 @@ describe('tournamentReducer', () => {
     expect(unknown).toBe(before);
   });
 
-  it('removes a waiting player', () => {
-    let state = addPlayers(initialState, 2);
+  it('removes a waiting player from the event but keeps their record', () => {
+    // After one match, 4 (one loss) is left waiting.
+    let state = finishMatch(startMatch(addPlayers(initialState, 5)));
+    state = tournamentReducer(state, { type: 'REMOVE_PLAYER', playerId: '4' });
+    expect(state.queue).toEqual([]);
+    expect(state.players['4']).toMatchObject({ removed: true, losses: 1, pointsFor: 7 });
+  });
+
+  it('never calls up a removed player', () => {
+    let state = addPlayers(initialState, 3);
     state = tournamentReducer(state, { type: 'REMOVE_PLAYER', playerId: '1' });
-    expect(state.queue).toEqual(['2']);
-    expect(state.players['1']).toBeUndefined();
+    state = addPlayers(state, 3, 'Beginner', 4);
+    expect(state.courts[0].playerIds).toEqual(['2', '3', '4', '5']);
   });
 
   it('does not remove a player who is on court', () => {

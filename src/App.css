@@ -26,6 +26,8 @@
   --advanced: #f87171;
   --advanced-soft: rgba(248, 113, 113, 0.15);
   --skill-off: rgba(138, 150, 178, 0.3);
+  --success: #4ade80;
+  --hold: #fb923c;
 
   --gold: #fbbf24;
   --gold-soft: rgba(251, 191, 36, 0.12);
@@ -64,6 +66,8 @@
     --advanced: #dc2626;
     --advanced-soft: rgba(220, 38, 38, 0.1);
     --skill-off: rgba(100, 116, 139, 0.22);
+    --success: #15803d;
+    --hold: #c2410c;
 
     --gold: #ca8a04;
     --gold-soft: rgba(234, 179, 8, 0.14);
@@ -282,6 +286,26 @@ button.text-button:hover {
 
 button.text-button.danger:hover {
   color: var(--danger);
+}
+
+/* Player-list actions are colour-coded: Hold orange, Remove red, Back in green. */
+.player-queue button.text-button.hold,
+.player-queue button.text-button.hold:hover {
+  color: var(--hold);
+}
+
+.player-queue button.text-button.danger,
+.player-queue button.text-button.danger:hover {
+  color: var(--danger);
+}
+
+.player-queue button.text-button.back-in,
+.player-queue button.text-button.back-in:hover {
+  color: var(--success);
+}
+
+.player-queue button.text-button:hover {
+  text-decoration: underline;
 }
 
 /* ---------- Header ---------- */
@@ -825,6 +849,50 @@ h1 {
   gap: 8px;
 }
 
+.name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.status-badge {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+
+.status-out {
+  background: #dc2626;
+}
+
+.status-hold {
+  background: #c2410c;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.leaderboard .wins {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.leaderboard .losses {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .name-text {
   min-width: 0;
   overflow: hidden;
@@ -846,6 +914,20 @@ h1 {
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
+  }
+
+  .name-line {
+    max-width: 100%;
+  }
+
+  /* The badge moves to the second line on phones (see Leaderboard.jsx). */
+  .name-line .status-badge {
+    display: none;
+  }
+
+  .narrow-meta {
+    align-items: center;
+    gap: 6px;
   }
 
   .name-text {

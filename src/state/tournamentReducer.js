@@ -66,12 +66,14 @@ function applyAction(state, action) {
 
     case 'REMOVE_PLAYER': {
       // Only waiting players can be removed; players on court finish first.
+      // They leave the event for good, but their record stays on the
+      // leaderboard (marked Out).
       if (!state.queue.includes(action.playerId)) return state;
 
-      const { [action.playerId]: _removed, ...players } = state.players;
+      const player = state.players[action.playerId];
       return {
         ...state,
-        players,
+        players: { ...state.players, [action.playerId]: { ...player, removed: true } },
         queue: state.queue.filter((id) => id !== action.playerId),
       };
     }
@@ -165,11 +167,11 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
 function arrivalTurns(state) {
   const held = heldIds(state);
   const waiting = state.queue.map((id) => state.players[id]);
-  // Players on hold have missed turns, so they never set the level.
+  // Players on hold or removed have missed turns, so they never set the level.
   const field =
     waiting.length > 0
       ? waiting
-      : Object.values(state.players).filter((p) => !held.includes(p.id));
+      : Object.values(state.players).filter((p) => !p.removed && !held.includes(p.id));
   return field.length > 0 ? Math.min(...field.map(turnsTaken)) : 0;
 }
 

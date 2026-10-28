@@ -78,9 +78,13 @@ Pushing to `main` deploys automatically through Workers Builds.
   to the end of the queue, level with the players waiting (like a latecomer, so no catch-up
   games for the matches they missed).
 
-Players can only be removed or held while they are waiting in the queue. Removing a player
-asks for confirmation first, because it also deletes their stats (their past matches stay in
-Match History by name). Courts can be removed unless a match is in play; a called-up matchup
+- **Remove:** takes a waiting player out of the event for good, after a confirmation. Their
+  record stays on the leaderboard with a red **Out** badge; held players show an orange
+  **On Hold** badge. The header's player count only includes players still taking part.
+- **Colour cues:** Hold is orange, Remove red and Back in green; on the leaderboard, wins are
+  green and losses red.
+
+Players can only be removed or held while they are waiting in the queue. Courts can be removed unless a match is in play; a called-up matchup
 goes back to the front of the queue.
 
 ## Project structure
