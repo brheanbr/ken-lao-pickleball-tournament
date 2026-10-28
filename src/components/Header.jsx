@@ -7,11 +7,18 @@ export default function Header({
 }) {
   return (
     <header className="header">
-      <div className="header-title">
-        <p className="eyebrow">Live Event</p>
-        <h1>
-          Ken Lao&apos;s <span className="accent">Pickleball Tournament</span>
-        </h1>
+      <div className="header-brand">
+        <img
+          src="/skibidinks-logo.jpg"
+          alt="SKIBIDINKS Pickleball logo"
+          className="header-logo"
+        />
+        <div className="header-title">
+          <p className="eyebrow">Live Event</p>
+          <h1>
+            SKIBIDINKS <span className="accent">Pickleball</span>
+          </h1>
+        </div>
       </div>
 
       <div className="header-stats">

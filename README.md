@@ -1,4 +1,4 @@
-# Ken Lao's Pickleball Tournament
+# SKIBIDINKS Pickleball
 
 A React app for running continuous doubles play: players are grouped by skill level,
 courts fill automatically, and every result feeds a live leaderboard.
