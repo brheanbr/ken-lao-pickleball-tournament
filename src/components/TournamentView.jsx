@@ -5,6 +5,7 @@ import PlayerQueue from './PlayerQueue';
 import CourtList from './CourtList';
 import Leaderboard from './Leaderboard';
 import MatchHistory from './MatchHistory';
+import OnHoldList from './OnHoldList';
 
 /**
  * The whole event screen. Viewers (canEdit false) see the same event live,
@@ -13,6 +14,8 @@ import MatchHistory from './MatchHistory';
 export default function TournamentView({ state, dispatch, canEdit, status = 'live', organizer }) {
   const allPlayers = Object.values(state.players);
   const queuedPlayers = state.queue.map((id) => state.players[id]);
+  // Events saved before the hold list existed don't have one.
+  const heldPlayers = (state.onHold ?? []).map((id) => state.players[id]);
 
   function handleReset() {
     if (window.confirm('Reset the event? This clears all players, courts and results.')) {
@@ -78,6 +81,7 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
           </h2>
           <PlayerQueue
             players={queuedPlayers}
+            onHold={canEdit ? (playerId) => dispatch({ type: 'HOLD_PLAYER', playerId }) : null}
             onRemove={
               canEdit ? (playerId) => dispatch({ type: 'REMOVE_PLAYER', playerId }) : null
             }
@@ -98,6 +102,19 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
           <MatchHistory matches={state.matchHistory} />
         </section>
       </div>
+
+      {/* Viewers only see the hold list when someone is on it. */}
+      {(canEdit || heldPlayers.length > 0) && (
+        <section className="panel">
+          <h2>
+            On Hold <span className="count">{heldPlayers.length}</span>
+          </h2>
+          <OnHoldList
+            players={heldPlayers}
+            onReturn={canEdit ? (playerId) => dispatch({ type: 'RETURN_PLAYER', playerId }) : null}
+          />
+        </section>
+      )}
     </main>
   );
 }

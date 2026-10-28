@@ -94,8 +94,68 @@ describe('TournamentView', () => {
     // ...but nothing that changes it.
     expect(screen.queryByLabelText('Player name')).toBeNull();
     expect(screen.queryByLabelText('Score for P1 & P2')).toBeNull();
-    for (const name of [/Reset Event/, /Add Court/, /Start Match/, /Remove/, /Change matchup/]) {
+    for (const name of [/Reset Event/, /Add Court/, /Start Match/, /Remove/, /Hold/, /Change matchup/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
   });
+
+  it('asks before removing a player and their records', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    await addPlayer(user, 'Gwen');
+
+    await user.click(screen.getByRole('button', { name: 'Remove Gwen' }));
+    const dialog = screen.getByRole('dialog', { name: 'Remove Gwen?' });
+    expect(within(dialog).getByText(/all their records/)).toBeTruthy();
+
+    // Cancel keeps them.
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Remove Gwen' })).toBeTruthy();
+
+    // Confirming removes them.
+    await user.click(screen.getByRole('button', { name: 'Remove Gwen' }));
+    await user.click(screen.getByRole('button', { name: 'Remove player' }));
+    expect(screen.queryByRole('button', { name: 'Remove Gwen' })).toBeNull();
+    expect(screen.getByText('No players waiting.')).toBeTruthy();
+  });
+
+  it('holds a player and puts them back in the queue', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    await addPlayer(user, 'Gwen');
+    await addPlayer(user, 'Frank');
+
+    const onHold = () => screen.getByRole('heading', { name: /On Hold/ }).parentElement;
+    const upNext = () => screen.getByRole('heading', { name: /Up Next/ }).parentElement;
+    expect(within(onHold()).getByText('No players on hold.')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Hold Gwen' }));
+    expect(within(onHold()).getByText('Gwen')).toBeTruthy();
+    expect(within(upNext()).queryByText('Gwen')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Put Gwen back in the queue' }));
+    expect(within(onHold()).getByText('No players on hold.')).toBeTruthy();
+    // Back at the end of the line.
+    const names = within(upNext()).getAllByText(/^(Gwen|Frank)$/).map((e) => e.textContent);
+    expect(names).toEqual(['Frank', 'Gwen']);
+  });
+
+  it('shows viewers the hold list without buttons, and only when someone is on it', () => {
+    let state = initialState;
+    for (const id of ['1', '2']) {
+      state = tournamentReducer(state, {
+        type: 'ADD_PLAYER',
+        player: { id, name: `P${id}`, skill: 'Beginner' },
+      });
+    }
+    const { unmount } = render(<LocalEvent canEdit={false} initial={state} />);
+    expect(screen.queryByRole('heading', { name: /On Hold/ })).toBeNull();
+    unmount();
+
+    state = tournamentReducer(state, { type: 'HOLD_PLAYER', playerId: '1' });
+    render(<LocalEvent canEdit={false} initial={state} />);
+    expect(screen.getByRole('heading', { name: /On Hold/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /back in the queue/ })).toBeNull();
+  });
 });
+

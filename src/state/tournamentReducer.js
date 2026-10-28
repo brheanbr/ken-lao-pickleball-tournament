@@ -16,7 +16,11 @@ export const initialState = {
   queue: [], // player ids, longest-waiting first
   courts: Array.from({ length: DEFAULT_COURT_COUNT }, (_, i) => openCourt(i + 1)),
   matchHistory: [], // finished matches, oldest first
+  onHold: [], // player ids taking a break: kept with their stats, never matched
 };
+
+// Events saved before the hold list existed don't have one.
+const heldIds = (state) => state.onHold ?? [];
 
 // A court is open (no players), pending (next matchup called, waiting for
 // players to walk on) or playing (match in progress, accepting a result).
@@ -71,6 +75,18 @@ function applyAction(state, action) {
         queue: state.queue.filter((id) => id !== action.playerId),
       };
     }
+
+    case 'HOLD_PLAYER':
+      // Only waiting players can be held; players on court finish first.
+      if (!state.queue.includes(action.playerId)) return state;
+      return {
+        ...state,
+        queue: state.queue.filter((id) => id !== action.playerId),
+        onHold: [...heldIds(state), action.playerId],
+      };
+
+    case 'RETURN_PLAYER':
+      return returnPlayer(state, action.playerId);
 
     case 'START_MATCH':
       return {
@@ -147,9 +163,35 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
  * levelling with them would let a latecomer jump the whole line.
  */
 function arrivalTurns(state) {
+  const held = heldIds(state);
   const waiting = state.queue.map((id) => state.players[id]);
-  const field = waiting.length > 0 ? waiting : Object.values(state.players);
+  // Players on hold have missed turns, so they never set the level.
+  const field =
+    waiting.length > 0
+      ? waiting
+      : Object.values(state.players).filter((p) => !held.includes(p.id));
   return field.length > 0 ? Math.min(...field.map(turnsTaken)) : 0;
+}
+
+/**
+ * Puts a player on hold back at the end of the queue. Like a latecomer, they
+ * start level with the players waiting rather than catching up on the games
+ * they missed; their turns never go down.
+ */
+function returnPlayer(state, playerId) {
+  if (!heldIds(state).includes(playerId)) return state;
+
+  const player = state.players[playerId];
+  const missedTurns = Math.max(0, arrivalTurns(state) - turnsTaken(player));
+  return {
+    ...state,
+    players: {
+      ...state.players,
+      [playerId]: { ...player, gamesOffset: (player.gamesOffset ?? 0) + missedTurns },
+    },
+    queue: [...state.queue, playerId],
+    onHold: heldIds(state).filter((id) => id !== playerId),
+  };
 }
 
 function recordTeamResult(players, teamIds, pointsFor, pointsAgainst) {

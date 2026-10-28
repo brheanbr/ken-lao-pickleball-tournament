@@ -11,14 +11,18 @@ export default function ConfirmDialog({
   confirmLabel = 'Confirm',
   confirmDisabled = false,
   focusConfirm = true,
+  danger = false,
   onConfirm,
   onCancel,
 }) {
   const confirmRef = useRef(null);
+  const cancelRef = useRef(null);
 
   useEffect(() => {
+    // Destructive dialogs start on Cancel so Enter can't delete by accident.
     // A dialog with its own input focuses that instead (via autoFocus).
-    if (focusConfirm) confirmRef.current?.focus();
+    if (danger) cancelRef.current?.focus();
+    else if (focusConfirm) confirmRef.current?.focus();
     // Stop the page scrolling behind the dialog on phones.
     const { overflow } = document.body.style;
     document.body.style.overflow = 'hidden';
@@ -47,12 +51,13 @@ export default function ConfirmDialog({
         <h2 id="confirm-dialog-title">{title}</h2>
         {children}
         <div className="dialog-actions">
-          <button type="button" className="ghost" onClick={onCancel}>
+          <button type="button" className="ghost" ref={cancelRef} onClick={onCancel}>
             Cancel
           </button>
           <button
             type="button"
             ref={confirmRef}
+            className={danger ? 'danger' : undefined}
             onClick={onConfirm}
             disabled={confirmDisabled}
           >

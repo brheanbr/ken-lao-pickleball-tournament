@@ -274,5 +274,62 @@ describe('tournamentReducer', () => {
       expect(state.players.late.gamesOffset).toBe(1);
     });
   });
+
+  describe('hold', () => {
+    const hold = (state, playerId) => tournamentReducer(state, { type: 'HOLD_PLAYER', playerId });
+    const comeBack = (state, playerId) => tournamentReducer(state, { type: 'RETURN_PLAYER', playerId });
+
+    it('takes a waiting player out of the queue but keeps their records', () => {
+      // After one match, 1–3 and 5 are called up; 4 (one win) waits.
+      let state = finishMatch(startMatch(addPlayers(initialState, 5)));
+      state = hold(state, '4');
+      expect(state.queue).toEqual([]);
+      expect(state.onHold).toEqual(['4']);
+      expect(state.players['4']).toMatchObject({ losses: 1, pointsFor: 7 });
+    });
+
+    it('only holds players who are waiting', () => {
+      const state = addPlayers(initialState, 5);
+      // 1–4 are called up to a court; 9 doesn't exist.
+      expect(hold(state, '1')).toBe(state);
+      expect(hold(state, '9')).toBe(state);
+    });
+
+    it('never calls up a held player', () => {
+      let state = addPlayers(initialState, 3);
+      state = hold(state, '1');
+      state = addPlayers(state, 3, 'Beginner', 4);
+      expect(state.courts[0].playerIds).not.toContain('1');
+      expect(state.courts[0].playerIds).toEqual(['2', '3', '4', '5']);
+    });
+
+    it('brings a player back at the end of the line with no catch-up games', () => {
+      let state = addPlayers(initialState, 6);
+      state = hold(state, '5');
+      // Two rounds go by while 5 is out.
+      for (let round = 0; round < 2; round++) state = finishMatch(startMatch(state));
+      state = comeBack(state, '5');
+
+      expect(state.onHold).toEqual([]);
+      expect(state.queue.at(-1)).toBe('5');
+      const turns = (id) => state.players[id].wins + state.players[id].losses + state.players[id].gamesOffset;
+      const waiting = state.queue.filter((id) => id !== '5');
+      expect(turns('5')).toBe(Math.min(...waiting.map(turns)));
+      // Their real record is untouched.
+      expect(state.players['5'].wins + state.players['5'].losses).toBe(0);
+    });
+
+    it('only brings back players who are on hold', () => {
+      const state = addPlayers(initialState, 5);
+      expect(comeBack(state, '5')).toBe(state);
+    });
+
+    it('works with events saved before the hold list existed', () => {
+      const { onHold: _ignored, ...older } = addPlayers(initialState, 5);
+      const state = hold(older, '5');
+      expect(state.onHold).toEqual(['5']);
+      expect(comeBack(state, '5').queue).toEqual(['5']);
+    });
+  });
 });
 

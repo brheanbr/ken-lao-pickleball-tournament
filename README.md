@@ -73,8 +73,14 @@ Pushing to `main` deploys automatically through Workers Builds.
 - **Saved progress:** the event is saved on the server, so a refresh or a new visitor
   sees it as it is. **Reset Event** clears everything for everyone.
 
-Players can only be removed while they are waiting in the queue, and removing a player also
-removes their stats. Courts can be removed unless a match is in play; a called-up matchup
+- **Hold:** taking a break? **Hold** moves a waiting player to the **On Hold** list at the
+  bottom of the page. They keep all their records but aren't matched. **Back in** returns them
+  to the end of the queue, level with the players waiting (like a latecomer, so no catch-up
+  games for the matches they missed).
+
+Players can only be removed or held while they are waiting in the queue. Removing a player
+asks for confirmation first, because it also deletes their stats (their past matches stay in
+Match History by name). Courts can be removed unless a match is in play; a called-up matchup
 goes back to the front of the queue.
 
 ## Project structure
