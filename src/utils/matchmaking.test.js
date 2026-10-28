@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { findNextMatch, splitIntoTeams } from './matchmaking';
+import { SKILL_LEVELS } from '../constants/skillLevels';
+import { initialState, isPending, tournamentReducer } from '../state/tournamentReducer';
+import { buildMeetings, findNextMatch, MATCH_MODES, pickMode, splitIntoTeams } from './matchmaking';
+import { seededRandom } from './random';
 
 const player = (id, skill, games = 0) => ({
   id,
@@ -70,5 +73,157 @@ describe('splitIntoTeams', () => {
     const [teamA, teamB] = splitIntoTeams([1, 2, 3, 4]);
     expect(teamA).toEqual([1, 2]);
     expect(teamB).toEqual([3, 4]);
+  });
+});
+
+describe('findNextMatch modes', () => {
+  const record = (id, wins, losses, skill = 'Intermediate') => ({
+    id,
+    name: `P${id}`,
+    skill,
+    wins,
+    losses,
+  });
+
+  it('record mode picks the closest win records from the eligible players', () => {
+    // Everyone has played 4; the anchor (1) has won all of theirs.
+    const queue = [
+      record(1, 4, 0),
+      record(2, 0, 4),
+      record(3, 3, 1),
+      record(4, 1, 3),
+      record(5, 4, 0),
+      record(6, 3, 1),
+    ];
+    const match = findNextMatch(queue, { mode: 'record' });
+    expect(ids(match).sort()).toEqual([1, 3, 5, 6]);
+  });
+
+  it('fresh mode avoids players the anchor has already met', () => {
+    const queue = [1, 2, 3, 4, 5, 6, 7].map((id) => player(id, 'Beginner'));
+    // 1 has already played with or against 2, 3 and 4.
+    const meetings = buildMeetings([{ playerIds: [1, 2, 3, 4] }]);
+    const match = findNextMatch(queue, { mode: 'fresh', meetings });
+    expect(ids(match).sort()).toEqual([1, 5, 6, 7]);
+  });
+
+  it('never picks a player with more games over one with fewer, in any mode', () => {
+    const queue = [
+      player(1, 'Beginner', 0),
+      player(2, 'Advanced', 0),
+      player(3, 'Beginner', 1),
+      player(4, 'Beginner', 1),
+      player(5, 'Beginner', 1),
+      player(6, 'Beginner', 2),
+    ];
+    // 1 and 2 have the fewest games, so they always play; the mode only
+    // chooses two of 3, 4 and 5. Player 6 is never picked.
+    const meetings = buildMeetings([{ playerIds: [1, 3, 2, 4] }]);
+    for (const mode of MATCH_MODES) {
+      const match = ids(findNextMatch(queue, { mode, meetings }));
+      expect(match).toContain(1);
+      expect(match).toContain(2);
+      expect(match).not.toContain(6);
+    }
+  });
+
+  it('rotates partners when the teams would be equally balanced', () => {
+    const queue = [1, 2, 3, 4].map((id) => player(id, 'Beginner'));
+    // 1 and 2 were partners last time, so they are split up.
+    const meetings = buildMeetings([{ playerIds: [1, 2, 3, 4] }]);
+    const [teamA, teamB] = splitIntoTeams(findNextMatch(queue, { meetings }));
+    expect(ids(teamA)).not.toEqual([1, 2]);
+    expect(ids(teamB)).not.toEqual([3, 4]);
+  });
+});
+
+describe('pickMode', () => {
+  it('splits rolls in proportion to the weights', () => {
+    expect(pickMode(0, [80, 10, 10])).toBe('games');
+    expect(pickMode(0.79, [80, 10, 10])).toBe('games');
+    expect(pickMode(0.8, [80, 10, 10])).toBe('record');
+    expect(pickMode(0.89, [80, 10, 10])).toBe('record');
+    expect(pickMode(0.9, [80, 10, 10])).toBe('fresh');
+    expect(pickMode(0.9999, [80, 10, 10])).toBe('fresh');
+  });
+
+  it('never picks a mode with zero weight', () => {
+    for (const roll of [0, 0.5, 0.9999]) {
+      expect(pickMode(roll, [0, 0, 1])).toBe('fresh');
+      expect(pickMode(roll, [1, 0, 0])).toBe('games');
+    }
+  });
+});
+
+describe('matchmaking over a long session', () => {
+  // 12 players on 2 courts. The server's seeds come from a fixed generator,
+  // so the run is the same every time.
+  function simulate(weights, matches = 300) {
+    const rng = seededRandom(42);
+    const seed = () => Math.floor(rng() * 2 ** 32);
+    const act = (state, action) => tournamentReducer(state, { ...action, match: { seed: seed(), weights } });
+
+    let state = initialState;
+    for (let i = 1; i <= 12; i++) {
+      state = act(state, {
+        type: 'ADD_PLAYER',
+        player: { id: String(i), name: `P${i}`, skill: SKILL_LEVELS[i % 3] },
+      });
+    }
+
+    const modes = { games: 0, record: 0, fresh: 0 };
+    // Matches finish in the order they started, as they roughly do on court.
+    const inPlay = [];
+    let maxGap = 0;
+    while (state.matchHistory.length < matches) {
+      for (const court of state.courts.filter(isPending)) {
+        modes[court.matchedBy] += 1;
+        state = act(state, { type: 'START_MATCH', courtId: court.id, startedAt: 'x' });
+        inPlay.push(court.id);
+      }
+      const loser = Math.floor(rng() * 11);
+      const scores = rng() < 0.5 ? [11, loser] : [loser, 11];
+      state = act(state, { type: 'FINISH_MATCH', courtId: inPlay.shift(), scores, finishedAt: 'y' });
+
+      const games = Object.values(state.players).map((p) => p.wins + p.losses);
+      maxGap = Math.max(maxGap, Math.max(...games) - Math.min(...games));
+    }
+
+    // How often a partnership repeats one that has happened before.
+    const seen = new Set();
+    let repeats = 0;
+    for (const { playerIds: [a1, a2, b1, b2] } of state.matchHistory) {
+      for (const pair of [[a1, a2], [b1, b2]]) {
+        const key = pair.sort().join('|');
+        if (seen.has(key)) repeats += 1;
+        seen.add(key);
+      }
+    }
+    const total = modes.games + modes.record + modes.fresh;
+    return { modes, total, maxGap, repeatPartnerRate: repeats / (matches * 2) };
+  }
+
+  it('uses each rule about as often as the weights say', () => {
+    const { modes, total } = simulate([80, 10, 10]);
+    expect(modes.games / total).toBeCloseTo(0.8, 1);
+    expect(Math.abs(modes.record / total - 0.1)).toBeLessThan(0.04);
+    expect(Math.abs(modes.fresh / total - 0.1)).toBeLessThan(0.04);
+  });
+
+  it('keeps everyone within one game of each other, whatever rule is used', () => {
+    for (const weights of [[80, 10, 10], [0, 100, 0], [0, 0, 100]]) {
+      expect(simulate(weights).maxGap).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('repeats partnerships less as the fresh-opponents rule is used more', () => {
+    // 12 players make only 66 possible partnerships, so over long sessions
+    // repeats are unavoidable; 60 matches (120 partnerships) leaves room to
+    // avoid them.
+    const gamesOnly = simulate([100, 0, 0], 60).repeatPartnerRate;
+    const mixed = simulate([80, 10, 10], 60).repeatPartnerRate;
+    const freshOnly = simulate([0, 0, 100], 60).repeatPartnerRate;
+    expect(mixed).toBeLessThan(gamesOnly);
+    expect(freshOnly).toBeLessThan(mixed);
   });
 });

@@ -1,5 +1,6 @@
 import { PLAYERS_PER_MATCH } from '../constants/skillLevels';
-import { findNextMatch, splitIntoTeams } from '../utils/matchmaking';
+import { buildMeetings, findNextMatch, pickMode, splitIntoTeams } from '../utils/matchmaking';
+import { seededRandom } from '../utils/random';
 import { isValidResult } from '../utils/results';
 
 const DEFAULT_COURT_COUNT = 2;
@@ -13,8 +14,9 @@ export const initialState = {
 
 // A court is open (no players), pending (next matchup called, waiting for
 // players to walk on) or playing (match in progress, accepting a result).
+// matchedBy records which matchmaking rule (or the organizer) chose the players.
 function openCourt(id) {
-  return { id, playerIds: null, status: null, startedAt: null };
+  return { id, playerIds: null, status: null, startedAt: null, matchedBy: null };
 }
 
 export const isPending = (court) => court.playerIds !== null && court.status === 'pending';
@@ -22,10 +24,16 @@ export const isPending = (court) => court.playerIds !== null && court.status ===
 // Courts saved before the pending stage existed have no status: they are playing.
 export const isPlaying = (court) => court.playerIds !== null && court.status !== 'pending';
 
+/**
+ * Every change is followed by auto-queueing, so each open court always shows
+ * the next matchup while enough players are waiting.
+ *
+ * The server adds `match: { seed, weights }` to each action, which decides the
+ * matchmaking rule for each new matchup. Without it (as in tests) every
+ * matchup uses the usual games-played rule.
+ */
 export function tournamentReducer(state, action) {
-  // Every change is followed by auto-queueing, so each open court always shows
-  // the next matchup while enough players are waiting.
-  return fillOpenCourts(applyAction(state, action));
+  return fillOpenCourts(applyAction(state, action), action.match);
 }
 
 function applyAction(state, action) {
@@ -104,6 +112,8 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
     id: state.matchHistory.length + 1,
     courtId,
     teams: [teamNames(teamA), teamNames(teamB)],
+    // Ids in team order, so matchmaking can count who has met whom.
+    playerIds: court.playerIds,
     scores: [scoreA, scoreB],
     // Courts started before timing existed have no start time.
     startedAt: court.startedAt ?? null,
@@ -160,7 +170,7 @@ function changeMatchup(state, courtId, playerIds) {
     ...state,
     queue: [...bumped, ...state.queue.filter((id) => !playerIds.includes(id))],
     courts: state.courts.map((c) =>
-      c.id === courtId ? { ...c, playerIds } : c
+      c.id === courtId ? { ...c, playerIds, matchedBy: 'organizer' } : c
     ),
   };
 }
@@ -178,19 +188,26 @@ function removeCourt(state, courtId) {
   };
 }
 
-function fillOpenCourts(state) {
+function fillOpenCourts(state, match) {
   let { queue, courts } = state;
+  const random = match ? seededRandom(match.seed) : null;
+  let meetings = null;
 
   for (const court of state.courts) {
     if (court.playerIds) continue;
 
-    const match = findNextMatch(queue.map((id) => state.players[id]));
-    if (!match) break;
+    const waiting = queue.map((id) => state.players[id]);
+    if (waiting.length < PLAYERS_PER_MATCH) break;
 
-    const matchIds = match.map((p) => p.id);
+    const mode = random ? pickMode(random(), match.weights) : 'games';
+    meetings ??= buildMeetings(state.matchHistory);
+    const matchIds = findNextMatch(waiting, { mode, meetings }).map((p) => p.id);
+
     queue = queue.filter((id) => !matchIds.includes(id));
     courts = courts.map((c) =>
-      c.id === court.id ? { ...c, playerIds: matchIds, status: 'pending' } : c
+      c.id === court.id
+        ? { ...c, playerIds: matchIds, status: 'pending', matchedBy: mode }
+        : c
     );
   }
 

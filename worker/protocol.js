@@ -1,4 +1,5 @@
 import { tournamentReducer } from '../src/state/tournamentReducer.js';
+import { DEFAULT_WEIGHTS, MATCH_MODES } from '../src/utils/matchmaking.js';
 
 // After this many wrong passcodes within the window, all passcode attempts
 // are refused until the window ends.
@@ -8,14 +9,31 @@ export const LOCKOUT_MS = 60_000;
 export const NO_FAILURES = { count: 0, since: 0 };
 
 /**
+ * Reads the MATCH_WEIGHTS setting: the chances of the games-played, win-record
+ * and fresh-opponents rules, e.g. "80,10,10". Anything unusable falls back to
+ * the default so a typo can't stop matchmaking.
+ */
+export function parseWeights(text) {
+  if (typeof text !== 'string') return DEFAULT_WEIGHTS;
+  const weights = text.split(/[\s,/]+/).filter(Boolean).map(Number);
+  const valid =
+    weights.length === MATCH_MODES.length &&
+    weights.every((w) => Number.isFinite(w) && w >= 0) &&
+    weights.some((w) => w > 0);
+  return valid ? weights : DEFAULT_WEIGHTS;
+}
+
+/**
  * Handles one message from a connected browser. Pure, so the Durable Object is
  * a thin wrapper that stores the result and does the sending.
  *
  * Returns the next event state, the organizer flag for this connection, the
  * passcode failure count, an optional reply to the sender, and whether every
  * connection should get the new state.
+ *
+ * `seed` and `weights` decide the matchmaking rule for any new matchups.
  */
-export function handleMessage({ message, isOrganizer, state, pin, now, failures }) {
+export function handleMessage({ message, isOrganizer, state, pin, now, failures, seed, weights }) {
   const result = { state, isOrganizer, failures, reply: null, broadcast: false };
 
   let msg;
@@ -38,7 +56,8 @@ export function handleMessage({ message, isOrganizer, state, pin, now, failures 
 
       let next;
       try {
-        next = tournamentReducer(state, msg.action);
+        // The server always sets the matchmaking inputs; the browser can't.
+        next = tournamentReducer(state, { ...msg.action, match: { seed, weights } });
       } catch {
         next = state;
       }

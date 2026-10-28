@@ -15,7 +15,11 @@
   },
   // SQLite-backed Durable Objects are the kind available on the free plan.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TournamentRoom"] }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Keep variables set in the dashboard (like MATCH_WEIGHTS) across deploys.
+  // Without this, every deploy would erase them.
+  "keep_vars": true
   // The organizer passcode is the ORGANIZER_PIN secret, set in the Cloudflare
   // dashboard (or .dev.vars locally). It is never stored in the repo.
+  // MATCH_WEIGHTS (e.g. "80,10,10") is optional; the code defaults to 80/10/10.
 }

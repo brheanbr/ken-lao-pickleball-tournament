@@ -26,6 +26,11 @@ Workers & Pages → `skbdnks-exclusive` → Settings → Variables and Secrets, 
 `ORGANIZER_PIN` as a **Secret**. Until it's set, nobody can edit. After 5 wrong
 passcodes in a minute, sign-ins are refused for a minute.
 
+To change how often each matchmaking rule is used, add a **Text** variable `MATCH_WEIGHTS`
+in the same place, e.g. `80,10,10` (games played, win record, fresh opponents). It's
+optional: without it, or if it can't be read, the app uses 80/10/10. Saving it in the
+dashboard applies it to the next matchup; no code change or push is needed.
+
 Pushing to `main` deploys automatically through Workers Builds.
 
 ## How it works
@@ -33,13 +38,20 @@ Pushing to `main` deploys automatically through Workers Builds.
 - **Auto queue:** players join the back of the queue with a skill level. Whenever a court
   is open and at least four players are waiting, the court calls up the next matchup as
   **Next up**. Press **Start Match** once those players are on court.
-- **Strictly fair rotation:** games played comes first, skill level second. The waiting
-  player with the fewest games always plays next (longest wait breaks ties). The other three
-  spots go to players with the fewest games, preferring the closest skill level. Games played
-  across all players stay within one of each other. Players who join late play until they
-  catch up.
-- **Balanced mixed games:** when a match mixes levels, the strongest player is paired with
-  the weakest so neither team is stacked.
+- **Strictly fair rotation:** the waiting player with the fewest games always plays next
+  (longest wait breaks ties), and nobody is ever skipped for someone who has played more.
+  Games played across all players stay within one of each other. Players who join late play
+  until they catch up.
+- **Varied matchups:** among players on the same games count, each new matchup rolls for one
+  of three rules (80/10/10 by default):
+  - **Games played:** closest skill level, then people they've met least.
+  - **Win record:** closest win/loss record (new players count as 50%). Tagged "Matched by
+    win record" on the court.
+  - **Fresh opponents:** the players who have played with or against each other least.
+    Tagged "Fresh opponents".
+- **Balanced teams:** the four players are split into the most even teams (by skill level,
+  or by win record for that rule), then the split with the fewest repeat partners, so
+  teammates rotate.
 - **Change matchup:** on any called-up or in-play court, pick different players or teams from that court
   and the queue. Anyone bumped goes to the front of the queue so they keep their turn.
 - **Results:** enter both team scores and press **Record Result**. Players' wins, losses and
@@ -60,7 +72,8 @@ goes back to the front of the queue.
 ```
 src/
   constants/skillLevels.js       Skill levels and match size
-  utils/matchmaking.js           Fair match selection and team balancing (tested)
+  utils/matchmaking.js           Fair, varied match selection and team balancing (tested)
+  utils/random.js                Seeded random numbers for matchmaking
   utils/results.js               Score validation (tested)
   utils/leaderboard.js           Ranking and stats helpers (tested)
   state/tournamentReducer.js     All state changes, including auto-queueing (tested)

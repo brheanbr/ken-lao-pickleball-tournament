@@ -64,6 +64,7 @@ export default function Court({
     return (
       <div className="court court-pending">
         <CourtHeader courtId={court.id} label="Next up" players={players} />
+        <MatchedBy rule={court.matchedBy} />
         <Matchup players={players} />
         {canEdit && (
           <>
@@ -90,6 +91,7 @@ export default function Court({
         players={players}
         startedAt={court.startedAt}
       />
+      <MatchedBy rule={court.matchedBy} />
       {canEdit ? (
         <>
           <ScoreForm players={players} onSubmit={onFinish} />
@@ -104,6 +106,19 @@ export default function Court({
       )}
     </div>
   );
+}
+
+// The usual games-played rule needs no label; the others say why these
+// players were put together.
+const MATCHED_BY_LABELS = {
+  record: 'Matched by win record',
+  fresh: 'Fresh opponents',
+  organizer: "Organizer's pick",
+};
+
+function MatchedBy({ rule }) {
+  const label = MATCHED_BY_LABELS[rule];
+  return label ? <span className={`matched-by matched-by-${rule}`}>{label}</span> : null;
 }
 
 function Matchup({ players }) {

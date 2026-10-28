@@ -705,6 +705,23 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.matched-by {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.matched-by-record,
+.matched-by-fresh {
+  color: var(--accent-text);
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+}
+
 .versus {
   margin: 6px 0;
   font-size: 0.7rem;

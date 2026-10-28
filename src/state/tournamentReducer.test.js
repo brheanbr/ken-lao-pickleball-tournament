@@ -40,6 +40,7 @@ describe('tournamentReducer', () => {
       playerIds: ['1', '2', '3', '4'],
       status: 'pending',
       startedAt: null,
+      matchedBy: 'games',
     });
     expect(state.queue).toEqual(['5']);
   });
@@ -105,6 +106,7 @@ describe('tournamentReducer', () => {
           ['P1', 'P2'],
           ['P3', 'P4'],
         ],
+        playerIds: ['1', '2', '3', '4'],
         scores: [11, 7],
         startedAt: STARTED_AT,
         finishedAt: FINISHED_AT,
@@ -118,6 +120,7 @@ describe('tournamentReducer', () => {
       playerIds: ['5', '1', '2', '3'],
       status: 'pending',
       startedAt: null,
+      matchedBy: 'games',
     });
     expect(state.queue).toEqual(['4']);
   });
@@ -142,7 +145,11 @@ describe('tournamentReducer', () => {
   it('auto-starts a balanced mixed-level match when four players are waiting', () => {
     let state = addPlayers(initialState, 2, 'Beginner', 1);
     state = addPlayers(state, 2, 'Advanced', 3);
-    expect(state.courts[0].playerIds).toEqual(['1', '4', '2', '3']);
+    // Each team pairs a Beginner (1, 2) with an Advanced player (3, 4).
+    const [teamA, teamB] = [state.courts[0].playerIds.slice(0, 2), state.courts[0].playerIds.slice(2)];
+    for (const team of [teamA, teamB]) {
+      expect(team.map((id) => state.players[id].skill).sort()).toEqual(['Advanced', 'Beginner']);
+    }
     expect(state.queue).toEqual([]);
   });
 
@@ -215,4 +222,26 @@ describe('tournamentReducer', () => {
     });
     expect(state).toEqual(initialState);
   });
+
+  it("marks a hand-picked matchup as the organizer's pick", () => {
+    let state = addPlayers(initialState, 5);
+    expect(state.courts[0].matchedBy).toBe('games');
+    state = tournamentReducer(state, {
+      type: 'CHANGE_MATCHUP',
+      courtId: 1,
+      playerIds: ['1', '2', '3', '5'],
+    });
+    expect(state.courts[0].matchedBy).toBe('organizer');
+  });
+
+  it('uses the matchmaking rule the server rolls for', () => {
+    let state = addPlayers(initialState, 3);
+    state = tournamentReducer(state, {
+      type: 'ADD_PLAYER',
+      player: { id: '4', name: 'P4', skill: 'Beginner' },
+      match: { seed: 123, weights: [0, 100, 0] },
+    });
+    expect(state.courts[0].matchedBy).toBe('record');
+  });
 });
+

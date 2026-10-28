@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
-import { handleMessage, NO_FAILURES } from './protocol.js';
+import { handleMessage, NO_FAILURES, parseWeights } from './protocol.js';
 
 /**
  * Holds the one shared event. Every browser keeps a WebSocket open to it; the
@@ -43,6 +43,8 @@ export class TournamentRoom extends DurableObject {
       pin: this.env.ORGANIZER_PIN,
       now: Date.now(),
       failures: this.failures,
+      seed: crypto.getRandomValues(new Uint32Array(1))[0],
+      weights: parseWeights(this.env.MATCH_WEIGHTS),
     });
 
     this.failures = result.failures;
