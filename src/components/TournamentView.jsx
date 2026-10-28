@@ -7,12 +7,26 @@ import CourtList from './CourtList';
 import Leaderboard from './Leaderboard';
 import MatchHistory from './MatchHistory';
 import OnHoldList from './OnHoldList';
+import StartMatches from './StartMatches';
+import ComingUp from './ComingUp';
 
 /**
  * The whole event screen. Viewers (canEdit false) see the same event live,
  * without any of the controls that change it.
+ *
+ * `event` (when there is one) supplies the name, status and capacity;
+ * `eventBar` and `banner` are shown under the header.
  */
-export default function TournamentView({ state, dispatch, canEdit, status = 'live', organizer }) {
+export default function TournamentView({
+  state,
+  dispatch,
+  canEdit,
+  status = 'live',
+  organizer,
+  event = null,
+  eventBar = null,
+  banner = null,
+}) {
   // Removed players stay on the leaderboard but no longer count as taking part.
   const allPlayers = Object.values(state.players);
   const activePlayers = allPlayers.filter((p) => !p.removed);
@@ -22,6 +36,14 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
   // Team-up partners, looked up by player id.
   const partners = buildPartners(state.teams ?? []);
   const partnerOf = (id) => state.players[partners.get(id)] ?? null;
+  const capacity = event?.capacity;
+  const full =
+    capacity && activePlayers.length >= capacity
+      ? `Event is full (${activePlayers.length}/${capacity}).`
+      : null;
+  const setSkill = canEdit
+    ? (playerId, skill) => dispatch({ type: 'SET_SKILL', playerId, skill })
+    : null;
 
   function handleReset() {
     if (window.confirm('Reset the event? This clears all players, courts and results.')) {
@@ -33,19 +55,26 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
     <main className="app">
       <Header
         playerCount={activePlayers.length}
+        capacity={capacity}
         activeCourts={state.courts.filter(isPlaying).length}
         totalCourts={state.courts.length}
         matchesPlayed={state.matchHistory.length}
         status={status}
+        eventStatus={event?.status}
+        eventName={event?.name}
         organizer={organizer}
         onReset={canEdit ? handleReset : null}
       />
+
+      {eventBar}
+      {banner}
 
       {canEdit && (
         <section className="panel">
           <h2>Add Player</h2>
           <AddPlayerForm
             onAdd={(player) => dispatch({ type: 'ADD_PLAYER', player })}
+            full={full}
           />
         </section>
       )}
@@ -53,7 +82,15 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
       <div className="layout">
         <section className="panel">
           <h2>Courts</h2>
+          {state.playStarted === false && (
+            <StartMatches
+              waiting={queuedPlayers.length}
+              courts={state.courts.length}
+              onStart={canEdit ? () => dispatch({ type: 'START_PLAY' }) : null}
+            />
+          )}
           <CourtList
+            waitingForStart={state.playStarted === false}
             courts={state.courts}
             players={state.players}
             queuedPlayers={queuedPlayers}
@@ -86,9 +123,11 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
           <h2>
             Up Next <span className="count">{queuedPlayers.length}</span>
           </h2>
+          <ComingUp state={state} partners={partners} />
           <PlayerQueue
             players={queuedPlayers}
             partnerOf={partnerOf}
+            onSetSkill={setSkill}
             onHold={canEdit ? (playerId) => dispatch({ type: 'HOLD_PLAYER', playerId }) : null}
             onRemove={
               canEdit ? (playerId) => dispatch({ type: 'REMOVE_PLAYER', playerId }) : null
@@ -120,6 +159,7 @@ export default function TournamentView({ state, dispatch, canEdit, status = 'liv
           <OnHoldList
             players={heldPlayers}
             partnerOf={partnerOf}
+            onSetSkill={setSkill}
             onReturn={canEdit ? (playerId) => dispatch({ type: 'RETURN_PLAYER', playerId }) : null}
             onTeamUp={canEdit ? (playerIds) => dispatch({ type: 'TEAM_UP', playerIds }) : null}
             onCancelTeamUp={

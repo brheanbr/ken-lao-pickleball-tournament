@@ -1,10 +1,18 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
-import { handleMessage, NO_FAILURES, parseWeights } from './protocol.js';
+import { migrateLegacy, visibleEvents } from './events.js';
+import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
+
+const VIEWER = { isOrganizer: false, eventId: null };
 
 /**
- * Holds the one shared event. Every browser keeps a WebSocket open to it; the
- * organizer's changes are applied here and sent to everyone.
+ * Holds every event: the list of events with their details and status, and
+ * each event's game state. Every browser keeps a WebSocket open; it gets the
+ * list of events it may see, and the game state of the one event it is
+ * watching. Admin changes are applied here and sent on.
+ *
+ * Storage: `events` (the list) and `event:<id>` (each event's game state,
+ * loaded only when needed).
  *
  * Uses the hibernation API, so the object can sleep between messages while
  * sockets stay open: idle viewers cost almost nothing.
@@ -15,9 +23,33 @@ export class TournamentRoom extends DurableObject {
     // Kept in memory only. Waking from hibernation resets it, which at worst
     // ends a lockout early.
     this.failures = NO_FAILURES;
+    this.states = new Map();
     ctx.blockConcurrencyWhile(async () => {
-      this.state = (await ctx.storage.get('state')) ?? initialState;
+      this.events = (await ctx.storage.get('events')) ?? (await this.migrate());
     });
+  }
+
+  // Before events existed there was one event under `state`; it becomes a
+  // past event so its results stay viewable.
+  async migrate() {
+    const legacy = await this.ctx.storage.get('state');
+    const events = [];
+    if (legacy) {
+      const { event, state } = migrateLegacy(legacy, { id: crypto.randomUUID(), now: Date.now() });
+      events.push(event);
+      await this.ctx.storage.put(`event:${event.id}`, state);
+      await this.ctx.storage.delete('state');
+    }
+    await this.ctx.storage.put('events', events);
+    return events;
+  }
+
+  async loadState(eventId) {
+    if (!this.events.some((e) => e.id === eventId)) return null;
+    if (!this.states.has(eventId)) {
+      this.states.set(eventId, (await this.ctx.storage.get(`event:${eventId}`)) ?? initialState);
+    }
+    return this.states.get(eventId);
   }
 
   async fetch(request) {
@@ -27,36 +59,48 @@ export class TournamentRoom extends DurableObject {
 
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    // Everyone starts as a viewer; the attachment survives hibernation.
-    server.serializeAttachment({ isOrganizer: false });
-    server.send(JSON.stringify({ type: 'state', state: this.state }));
+    // Everyone starts as a viewer watching nothing; the attachment survives
+    // hibernation. The browser then picks an event to watch.
+    server.serializeAttachment(VIEWER);
+    server.send(JSON.stringify({ type: 'events', events: visibleEvents(this.events, false) }));
 
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(ws, message) {
-    const { isOrganizer = false } = ws.deserializeAttachment() ?? {};
+    const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    const session = ws.deserializeAttachment() ?? VIEWER;
+    const eventId = targetEventId(text);
+    const state = eventId ? await this.loadState(eventId) : null;
+
     const result = handleMessage({
-      message: typeof message === 'string' ? message : new TextDecoder().decode(message),
-      isOrganizer,
-      state: this.state,
+      message: text,
+      session,
+      events: this.events,
+      eventId,
+      state,
       pin: this.env.ORGANIZER_PIN,
       now: Date.now(),
       failures: this.failures,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
       weights: parseWeights(this.env.MATCH_WEIGHTS),
+      newId: crypto.randomUUID(),
     });
 
     this.failures = result.failures;
-    if (result.isOrganizer !== isOrganizer) {
-      ws.serializeAttachment({ isOrganizer: result.isOrganizer });
+    ws.serializeAttachment(result.session);
+    if (result.events !== this.events) {
+      this.events = result.events;
+      await this.ctx.storage.put('events', this.events);
     }
-    if (result.state !== this.state) {
-      this.state = result.state;
-      await this.ctx.storage.put('state', this.state);
+    if (result.eventId && result.state && result.state !== state) {
+      this.states.set(result.eventId, result.state);
+      await this.ctx.storage.put(`event:${result.eventId}`, result.state);
     }
-    if (result.reply) ws.send(JSON.stringify(result.reply));
-    if (result.broadcast) this.broadcast({ type: 'state', state: this.state });
+
+    for (const reply of result.replies) ws.send(JSON.stringify(reply));
+    if (result.broadcastEvents) this.broadcastEvents();
+    if (result.broadcastState) this.broadcastState(result.eventId, result.state);
   }
 
   webSocketClose(ws, code) {
@@ -67,14 +111,32 @@ export class TournamentRoom extends DurableObject {
     }
   }
 
-  broadcast(message) {
-    const data = JSON.stringify(message);
+  // Each connection gets the events its role may see. Viewers watching an
+  // event that's no longer visible to them (it can't happen today, but a
+  // draft must never leak) are moved off it.
+  broadcastEvents() {
     for (const socket of this.ctx.getWebSockets()) {
-      try {
-        socket.send(data);
-      } catch {
-        // A socket that's going away; it reconnects and gets the state then.
+      const session = socket.deserializeAttachment() ?? VIEWER;
+      const events = visibleEvents(this.events, session.isOrganizer);
+      if (session.eventId && !events.some((e) => e.id === session.eventId)) {
+        socket.serializeAttachment({ ...session, eventId: null });
       }
+      send(socket, { type: 'events', events });
     }
+  }
+
+  broadcastState(eventId, state) {
+    const message = { type: 'state', eventId, state };
+    for (const socket of this.ctx.getWebSockets()) {
+      if ((socket.deserializeAttachment() ?? VIEWER).eventId === eventId) send(socket, message);
+    }
+  }
+}
+
+function send(socket, message) {
+  try {
+    socket.send(JSON.stringify(message));
+  } catch {
+    // A socket that's going away; it reconnects and catches up then.
   }
 }

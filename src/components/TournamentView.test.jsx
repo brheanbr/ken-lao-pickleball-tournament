@@ -199,8 +199,9 @@ describe('TournamentView', () => {
     await teamUp();
     await addPlayer(user, 'Kat');
     await addPlayer(user, 'Leo');
-    expect(screen.getByText('Gwen & Frank')).toBeTruthy();
-    expect(screen.getByText('🤝 Team-up')).toBeTruthy();
+    const courts = screen.getByRole('heading', { name: 'Courts' }).parentElement;
+    expect(within(courts).getByText('Gwen & Frank')).toBeTruthy();
+    expect(within(courts).getByText('🤝 Team-up')).toBeTruthy();
   });
 
   it('shows viewers who is teamed up, without the Team-up controls', () => {

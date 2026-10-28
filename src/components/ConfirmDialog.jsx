@@ -9,6 +9,7 @@ export default function ConfirmDialog({
   title,
   children,
   confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
   confirmDisabled = false,
   focusConfirm = true,
   danger = false,
@@ -52,7 +53,7 @@ export default function ConfirmDialog({
         {children}
         <div className="dialog-actions">
           <button type="button" className="ghost" ref={cancelRef} onClick={onCancel}>
-            Cancel
+            {cancelLabel}
           </button>
           <button
             type="button"

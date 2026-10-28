@@ -23,6 +23,7 @@ export default function Court({
   players,
   queuedPlayers,
   partners = NO_PARTNERS,
+  waitingForStart = false,
   canEdit,
   onStart,
   onFinish,
@@ -55,7 +56,9 @@ export default function Court({
     return (
       <div className="court">
         <CourtHeader courtId={court.id} label="Open" />
-        <p className="empty">Waiting for 4 players.</p>
+        <p className="empty">
+          {waitingForStart ? 'Waiting for matches to start.' : 'Waiting for 4 players.'}
+        </p>
         {canEdit && (
           <div className="court-actions">
             <button className="text-button danger" onClick={onRemove}>

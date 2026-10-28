@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tournamentReducer, initialState } from './tournamentReducer';
+import { tournamentReducer, initialState, newEventState } from './tournamentReducer';
 
 function addPlayers(state, count, skill = 'Beginner', startId = 1) {
   for (let i = 0; i < count; i++) {
@@ -455,6 +455,62 @@ describe('tournamentReducer', () => {
       const { teams: _ignored, ...older } = withTwoHeld();
       const state = teamUp(older, '9', '10');
       expect(state.teams).toEqual([['9', '10']]);
+    });
+  });
+
+  describe('levels and registrations', () => {
+    it('changes a player\'s level', () => {
+      let state = addPlayers(initialState, 2);
+      state = tournamentReducer(state, { type: 'SET_SKILL', playerId: '1', skill: 'Advanced' });
+      expect(state.players['1'].skill).toBe('Advanced');
+      expect(tournamentReducer(state, { type: 'SET_SKILL', playerId: '1', skill: 'Pro' })).toBe(state);
+    });
+
+    it('deletes a registration completely, wherever they are waiting', () => {
+      let state = addPlayers(initialState, 6);
+      state = tournamentReducer(state, { type: 'HOLD_PLAYER', playerId: '6' });
+      for (const id of ['5', '6']) {
+        state = tournamentReducer(state, { type: 'UNREGISTER_PLAYER', playerId: id });
+      }
+      expect(state.players['5']).toBeUndefined();
+      expect(state.players['6']).toBeUndefined();
+      expect(state.queue).toEqual([]);
+      expect(state.onHold).toEqual([]);
+    });
+
+    it("doesn't delete a player who is on court", () => {
+      const state = addPlayers(initialState, 4);
+      expect(tournamentReducer(state, { type: 'UNREGISTER_PLAYER', playerId: '1' })).toBe(state);
+    });
+  });
+
+  describe('starting matches', () => {
+    const waiting = { ...initialState, playStarted: false };
+
+    it("doesn't call anyone up to a court until matches start", () => {
+      let state = addPlayers(waiting, 8);
+      expect(state.courts.every((c) => c.playerIds === null)).toBe(true);
+      expect(state.queue).toHaveLength(8);
+
+      state = tournamentReducer(state, { type: 'START_PLAY' });
+      expect(state.playStarted).toBe(true);
+      expect(state.courts.map((c) => c.playerIds?.length)).toEqual([4, 4]);
+    });
+
+    it('fills courts as before for events without the switch', () => {
+      expect(addPlayers(initialState, 4).courts[0].playerIds).toHaveLength(4);
+    });
+
+    it('goes back to how a new event starts on reset: waiting, with no courts', () => {
+      let state = tournamentReducer(addPlayers(waiting, 4), { type: 'START_PLAY' });
+      state = tournamentReducer(state, { type: 'RESET_EVENT' });
+      expect(state.playStarted).toBe(false);
+      expect(state.courts).toEqual([]);
+    });
+
+    it('numbers the first court added to a new event as Court 1', () => {
+      const state = tournamentReducer(newEventState, { type: 'ADD_COURT' });
+      expect(state.courts.map((c) => c.id)).toEqual([1]);
     });
   });
 });

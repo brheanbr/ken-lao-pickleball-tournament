@@ -15,6 +15,7 @@ export default function OnHoldList({
   onReturn,
   onTeamUp,
   onCancelTeamUp,
+  onSetSkill,
 }) {
   const [isTeamingUp, setIsTeamingUp] = useState(false);
   const [search, setSearch] = useState('');
@@ -61,7 +62,7 @@ export default function OnHoldList({
             const partner = partnerOf(player.id);
             return (
               <li key={player.id} className={partner ? 'teamed' : undefined}>
-                <PlayerInfo player={player} partner={partner} />
+                <PlayerInfo player={player} partner={partner} onSetSkill={onSetSkill} />
                 {(onReturn || onCancelTeamUp) && (
                   <span className="queue-actions">
                     {onReturn && (

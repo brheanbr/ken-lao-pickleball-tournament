@@ -1,4 +1,4 @@
-import { PLAYERS_PER_MATCH } from '../constants/skillLevels';
+import { PLAYERS_PER_MATCH, SKILL_LEVELS } from '../constants/skillLevels';
 import {
   buildMeetings,
   buildPartners,
@@ -20,6 +20,12 @@ export const initialState = {
   onHold: [], // player ids taking a break: kept with their stats, never matched
   teams: [], // Team-up pairs [idA, idB]: partners for the rest of the session
 };
+
+/**
+ * How an event created from the event menu starts: no courts (the admin adds
+ * them) and matches not started, so everyone can register first.
+ */
+export const newEventState = { ...initialState, courts: [], playStarted: false };
 
 // Events saved before the hold list or Team-ups existed don't have them.
 const heldIds = (state) => state.onHold ?? [];
@@ -111,6 +117,18 @@ function applyAction(state, action) {
     case 'RETURN_PLAYER':
       return returnPlayers(state, withPartner(state, action.playerId));
 
+    case 'SET_SKILL': {
+      const player = state.players[action.playerId];
+      if (!player || !SKILL_LEVELS.includes(action.skill)) return state;
+      return {
+        ...state,
+        players: { ...state.players, [action.playerId]: { ...player, skill: action.skill } },
+      };
+    }
+
+    case 'UNREGISTER_PLAYER':
+      return unregisterPlayer(state, action.playerId);
+
     case 'TEAM_UP':
       return teamUp(state, action.playerIds);
 
@@ -145,8 +163,12 @@ function applyAction(state, action) {
     case 'REMOVE_COURT':
       return removeCourt(state, action.courtId);
 
+    case 'START_PLAY':
+      return { ...state, playStarted: true };
+
     case 'RESET_EVENT':
-      return initialState;
+      // Events created from the event menu go back to how they started.
+      return state.playStarted === undefined ? initialState : newEventState;
 
     default:
       return state;
@@ -229,6 +251,24 @@ function returnPlayers(state, ids) {
     players,
     queue: [...state.queue, ...ids],
     onHold: heldIds(state).filter((id) => !ids.includes(id)),
+  };
+}
+
+/**
+ * Deletes a registration completely: unlike Remove there's no record to keep.
+ * Players on court can't be deleted; a Team-up they were in ends.
+ */
+function unregisterPlayer(state, playerId) {
+  const onCourt = state.courts.some((c) => c.playerIds?.includes(playerId));
+  if (!state.players[playerId] || onCourt) return state;
+
+  const { [playerId]: _deleted, ...players } = state.players;
+  return {
+    ...state,
+    players,
+    queue: state.queue.filter((id) => id !== playerId),
+    onHold: heldIds(state).filter((id) => id !== playerId),
+    teams: endTeamOf(state, playerId),
   };
 }
 
@@ -317,6 +357,10 @@ function removeCourt(state, courtId) {
 }
 
 function fillOpenCourts(state, match) {
+  // Until the admin starts matches, everyone waits in Up Next (so visitors can
+  // still change registrations). Older events have no flag: always started.
+  if (state.playStarted === false) return state;
+
   let { queue, courts } = state;
   const random = match ? seededRandom(match.seed) : null;
   const partners = buildPartners(teamsOf(state));

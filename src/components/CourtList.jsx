@@ -5,6 +5,7 @@ export default function CourtList({
   players,
   queuedPlayers,
   partners,
+  waitingForStart,
   canEdit,
   onStart,
   onFinish,
@@ -12,6 +13,10 @@ export default function CourtList({
   onRemove,
   onAdd,
 }) {
+  if (courts.length === 0 && !canEdit) {
+    return <p className="empty">No courts set up yet.</p>;
+  }
+
   return (
     <div className="court-list">
       {courts.map((court) => (
@@ -21,6 +26,7 @@ export default function CourtList({
           players={court.playerIds?.map((id) => players[id])}
           queuedPlayers={queuedPlayers}
           partners={partners}
+          waitingForStart={waitingForStart}
           canEdit={canEdit}
           onStart={() => onStart(court.id)}
           onFinish={(scores) => onFinish(court.id, scores)}

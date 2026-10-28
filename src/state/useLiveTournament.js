@@ -1,16 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const PIN_KEY = 'skibidinks-organizer-pin';
+const REGISTRATIONS_KEY = 'skibidinks-registrations';
 const MAX_RETRY_MS = 10_000;
+const NOTICE_MS = 6000;
 
 export const AUTH_ERRORS = {
   'wrong-passcode': "That passcode isn't right.",
   'too-many-attempts': 'Too many wrong tries. Wait a minute and try again.',
-  'not-configured': 'No organizer passcode has been set up on the server yet.',
+  'not-configured': 'No admin passcode has been set up on the server yet.',
 };
 
-// The remembered passcode is a convenience: if storage is blocked, the
-// organizer just types it again after a refresh.
+// Remembered values are conveniences: if storage is blocked, the admin types
+// the passcode again after a refresh and a visitor's own registration isn't
+// highlighted.
+function readStored(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore: see readStored.
+  }
+}
+
+// The passcode is stored as plain text, as it was before events existed.
 function readPin() {
   try {
     return localStorage.getItem(PIN_KEY);
@@ -24,7 +45,7 @@ function writePin(pin) {
     if (pin) localStorage.setItem(PIN_KEY, pin);
     else localStorage.removeItem(PIN_KEY);
   } catch {
-    // Ignore: see readPin.
+    // Ignore: see readStored.
   }
 }
 
@@ -34,29 +55,114 @@ function liveUrl() {
 }
 
 /**
- * Keeps the shared event in sync with the server over a WebSocket. Everyone
- * sees changes as they happen; only an organizer who has entered the passcode
- * can send them. Reconnects on its own if the connection drops.
+ * The event to show when nothing (or something no longer visible) is
+ * selected: the live event; otherwise, for admins, the newest draft.
+ * Viewers with nothing live get null and see the "no live event" screen.
+ */
+export function pickDefaultEvent(events, isOrganizer) {
+  const live = events.find((e) => e.status === 'live');
+  if (live) return live.id;
+  if (!isOrganizer) return null;
+  const drafts = events.filter((e) => e.status === 'draft');
+  return drafts.length ? drafts.at(-1).id : null;
+}
+
+/**
+ * Keeps the events in sync with the server over a WebSocket: the list of
+ * events this visitor may see, and the game state of the one being watched.
+ * Admins (signed in with the passcode) can create and run events; anyone can
+ * register for a live one. Reconnects on its own if the connection drops.
  */
 export function useLiveTournament() {
-  const [state, setState] = useState(null);
+  const [events, setEvents] = useState(null);
+  const [currentEventId, setCurrentEventId] = useState(null);
+  const [eventState, setEventState] = useState(null);
   const [status, setStatus] = useState('connecting'); // connecting | live | offline
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [registrations, setRegistrations] = useState(() => readStored(REGISTRATIONS_KEY, {}));
   const socketRef = useRef(null);
   const pinRef = useRef(readPin());
+  const currentRef = useRef(null);
+  // Set when the visitor picks an event, so a newer default doesn't override it.
+  const chosenRef = useRef(false);
+  const isOrganizerRef = useRef(false);
 
   const send = useCallback((message) => {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }, []);
 
+  const subscribeCurrent = useCallback(() => {
+    if (currentRef.current) send({ type: 'subscribe', eventId: currentRef.current });
+  }, [send]);
+
+  const select = useCallback(
+    (eventId) => {
+      if (eventId === currentRef.current) return;
+      currentRef.current = eventId;
+      setCurrentEventId(eventId);
+      setEventState(null);
+      subscribeCurrent();
+    },
+    [subscribeCurrent]
+  );
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   useEffect(() => {
     let socket;
     let retryTimer;
     let retryMs = 1000;
     let stopped = false;
+
+    const handlers = {
+      events(msg) {
+        setEvents(msg.events);
+        const stillVisible = msg.events.some((e) => e.id === currentRef.current);
+        if (!stillVisible) chosenRef.current = false;
+        const keep = stillVisible && (chosenRef.current || currentRef.current);
+        select(keep ? currentRef.current : pickDefaultEvent(msg.events, isOrganizerRef.current));
+      },
+      state(msg) {
+        if (msg.eventId === currentRef.current) setEventState(msg.state);
+      },
+      auth(msg) {
+        setAuthPending(false);
+        isOrganizerRef.current = msg.ok;
+        setIsOrganizer(msg.ok);
+        if (msg.ok) {
+          writePin(pinRef.current);
+          setAuthError(null);
+        } else {
+          pinRef.current = null;
+          writePin(null);
+          if (msg.reason !== 'signed-out') setAuthError(AUTH_ERRORS[msg.reason] ?? null);
+        }
+        // Signing in or out changes what can be watched; ask again.
+        subscribeCurrent();
+      },
+      created(msg) {
+        chosenRef.current = true;
+        select(msg.eventId);
+      },
+      registered(msg) {
+        setRegistrations((prev) => {
+          const next = { ...prev, [msg.eventId]: { playerId: msg.playerId, name: msg.name } };
+          writeStored(REGISTRATIONS_KEY, next);
+          return next;
+        });
+      },
+      error(msg) {
+        setNotice(msg.message);
+      },
+    };
 
     function connect() {
       socket = new WebSocket(liveUrl());
@@ -65,10 +171,13 @@ export function useLiveTournament() {
       socket.onopen = () => {
         retryMs = 1000;
         setStatus('live');
-        // Sign back in after a refresh or a dropped connection.
+        // Sign back in after a refresh or a dropped connection; watching
+        // resumes once that's settled (drafts need the sign-in).
         if (pinRef.current) {
           setAuthPending(true);
           socket.send(JSON.stringify({ type: 'auth', pin: pinRef.current }));
+        } else {
+          subscribeCurrent();
         }
       };
 
@@ -79,27 +188,13 @@ export function useLiveTournament() {
         } catch {
           return;
         }
-        if (msg.type === 'state') {
-          setState(msg.state);
-        } else if (msg.type === 'auth') {
-          setAuthPending(false);
-          setIsOrganizer(msg.ok);
-          if (msg.ok) {
-            writePin(pinRef.current);
-            setAuthError(null);
-          } else {
-            pinRef.current = null;
-            writePin(null);
-            setAuthError(AUTH_ERRORS[msg.reason] ?? null);
-          }
-        } else if (msg.type === 'error') {
-          console.warn('Live event:', msg.message);
-        }
+        handlers[msg.type]?.(msg);
       };
 
       socket.onclose = () => {
         // Changes can't be sent while disconnected, so editing pauses until
-        // the connection (and the organizer sign-in) is back.
+        // the connection (and the admin sign-in) is back.
+        isOrganizerRef.current = false;
         setIsOrganizer(false);
         setAuthPending(false);
         if (stopped) return;
@@ -115,9 +210,9 @@ export function useLiveTournament() {
       clearTimeout(retryTimer);
       socket.close();
     };
-  }, []);
+  }, [select, subscribeCurrent]);
 
-  const dispatch = useCallback((action) => send({ type: 'action', action }), [send]);
+  const forCurrent = (type, extra) => send({ type, eventId: currentRef.current, ...extra });
 
   const unlock = useCallback(
     (pin) => {
@@ -132,15 +227,36 @@ export function useLiveTournament() {
   const lock = useCallback(() => {
     pinRef.current = null;
     writePin(null);
-    setIsOrganizer(false);
     send({ type: 'lock' });
   }, [send]);
 
+  const currentEvent = events?.find((e) => e.id === currentEventId) ?? null;
+  const state = currentEvent ? eventState : null;
+  const writable = currentEvent?.status === 'draft' || currentEvent?.status === 'live';
+  const mine = currentEvent && registrations[currentEvent.id];
+
   return {
+    events,
+    currentEvent,
     state,
     status,
-    dispatch,
-    canEdit: isOrganizer && status === 'live',
+    notice,
+    clearNotice: () => setNotice(null),
+    canEdit: isOrganizer && status === 'live' && writable,
+    selectEvent: (id) => {
+      chosenRef.current = true;
+      select(id);
+    },
+    dispatch: (action) => forCurrent('action', { action }),
+    createEvent: (details) => send({ type: 'createEvent', details }),
+    updateEvent: (eventId, details) => send({ type: 'updateEvent', eventId, details }),
+    startEvent: (eventId) => send({ type: 'startEvent', eventId }),
+    endEvent: (eventId) => send({ type: 'endEvent', eventId }),
+    reopenEvent: (eventId) => send({ type: 'reopenEvent', eventId }),
+    register: (nickname, skill) => forCurrent('register', { nickname, skill }),
+    unregister: (playerId) => forCurrent('unregister', { playerId }),
+    // This device's registration for the current event, if it still exists.
+    myRegistration: mine && state?.players[mine.playerId] ? mine : null,
     organizer: { isOrganizer, authPending, authError, unlock, lock },
   };
 }

@@ -22,6 +22,34 @@ npm test        # run unit tests
 npm run build   # production build
 ```
 
+## Events
+
+The app runs any number of events, one live at a time. Each event has its own players,
+courts, leaderboard and match history.
+
+- **Create:** as admin, press **+ New event** and enter the name, location, date and time,
+  and capacity (the most players who can take part). It starts as a **draft** that only
+  admins can see, with no courts: add them with **+ Add Court** and set up players privately.
+- **Start:** press **Start event** when you're ready; everyone can then watch it live. The
+  date is for information: starting early just asks you to confirm. Only one event can be
+  live, so starting another offers to end the current one.
+- **Start matches:** a new event's courts stay empty until the admin presses **Start
+  matches** in the Courts panel, so everyone can register (and sign-ups can still be
+  deleted) first. From then on, courts fill automatically from Up Next.
+- **Register:** while an event is live and has open slots, visitors get a popup to sign up
+  with a nickname and a skill level (Intermediate by default; the admin can tap a
+  player's level to change it). The popup lists who's registered. Anyone can delete a sign-up made
+  through the popup, as long as that player hasn't played yet and isn't on court; after
+  that, only the admin can remove them.
+- **Capacity:** once an event is full, registration and Add Player close. Removed players
+  free a spot; players on hold still count.
+- **End:** **End event** moves it to **Past events** in the event menu, where everyone can
+  still see the results; nothing can be changed. **Reopen** brings it back if it was ended
+  by mistake.
+- **Edit details** works at any stage.
+
+The event that existed before this feature appears under Past events as "Open Play".
+
 ## Live event and organizer passcode
 
 One shared event is stored on Cloudflare in a Durable Object. Every visitor sees changes
@@ -67,6 +95,9 @@ Pushing to `main` deploys automatically through Workers Builds.
 - **Results:** enter both team scores and press **Record Result**. Players' wins, losses and
   points are updated, they're cleared from the court and rejoin the back of the queue, and
   the court calls up the next matchup.
+- **Coming up:** the top of Up Next forecasts the likely next match (if too few are waiting,
+  it assumes courts finish in the order they started). It's a forecast only: matchups are still decided when a
+  court opens, from everyone waiting then, which keeps partners and opponents varied.
 - **Match history:** every finished match is listed at the bottom, newest first.
 - **Leaderboard:** ranked by wins, then point differential (points scored minus points
   allowed), then name.
