@@ -445,6 +445,23 @@ h1 {
   font-size: clamp(1.8rem, 4vw, 2.6rem);
   font-weight: 800;
   line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+/* Small phones (or larger text settings): a smaller logo and title so the
+   name always fits beside it. */
+@media (max-width: 400px) {
+  .header-brand {
+    gap: 12px;
+  }
+
+  .header-logo {
+    height: 52px;
+  }
+
+  h1 {
+    font-size: clamp(1.35rem, 8vw, 1.8rem);
+  }
 }
 
 .accent {
@@ -829,7 +846,8 @@ h1 {
   flex: 1;
   min-width: 0;
   padding: 7px 12px;
-  font-size: 0.9rem;
+  /* 16px: smaller text makes iPhones zoom the page when the field is tapped. */
+  font-size: 1rem;
 }
 
 button.small {
@@ -1265,12 +1283,26 @@ button.small {
 }
 
 /* ---------- Confirm dialog ---------- */
+.dialog input,
+.dialog select {
+  width: 100%;
+  min-width: 0;
+}
+
+.dialog h2 {
+  overflow-wrap: anywhere;
+}
+
 .dialog-backdrop {
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
-  place-items: center;
+  /* minmax(0, …) lets the dialog shrink below its content's natural width on
+     small screens (or with larger text), instead of spilling off the side. */
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+  align-items: center;
   padding: 16px;
   background: rgba(5, 8, 16, 0.6);
   backdrop-filter: blur(2px);
@@ -1278,7 +1310,8 @@ button.small {
 }
 
 .dialog {
-  width: min(100%, 420px);
+  width: 100%;
+  min-width: 0;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
   padding: 20px;
@@ -1710,3 +1743,62 @@ button.skill-button:hover:not(:disabled) {
   font-size: 0.72rem;
   color: var(--muted);
 }
+
+/* ---------- Small-screen fixes ---------- */
+/* A long level label shrinks instead of running into Hold / Remove. */
+.queue-meta .skill-button,
+.queue-meta > .skill {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.queue-meta .skill {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.queue-meta .skill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 560px) {
+  /* Stat numbers shrink with the screen so "20/24" fits its tile even with
+     larger text settings. */
+  .stat-value {
+    font-size: min(1.3rem, 6vw);
+  }
+
+  /* Labels shrink a little too, so words like "Matches" stay whole. */
+  .stat-label {
+    font-size: min(0.75rem, 3.4vw);
+  }
+
+  /* The event menu gets its own row; the buttons share the next one. */
+  .event-bar-row {
+    flex-wrap: wrap;
+  }
+
+  .event-select {
+    flex: 1 1 100%;
+  }
+
+  .event-bar-row button {
+    flex: 1;
+  }
+
+  /* Search over the full width, Team up underneath. */
+  .list-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .list-search {
+    flex-basis: 100%;
+  }
+
+  .list-toolbar button {
+    flex: 1;
+  }
+}
+
