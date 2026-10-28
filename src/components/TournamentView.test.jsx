@@ -219,5 +219,46 @@ describe('TournamentView', () => {
     expect(screen.queryByRole('button', { name: /Team up/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Cancel/ })).toBeNull();
   });
+
+  it('searches the On Hold list by name', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    for (const name of ['Gwen', 'Frank', 'Gwendolyn']) {
+      await addPlayer(user, name);
+      await user.click(screen.getByRole('button', { name: `Hold ${name}` }));
+    }
+    const onHold = screen.getByRole('heading', { name: /On Hold/ }).parentElement;
+    const names = () => within(onHold).queryAllByText(/^(Gwen|Frank|Gwendolyn)$/).map((e) => e.textContent);
+
+    await user.type(within(onHold).getByLabelText('Search players on hold'), 'gwen');
+    expect(names()).toEqual(['Gwen', 'Gwendolyn']);
+
+    await user.clear(within(onHold).getByLabelText('Search players on hold'));
+    await user.type(within(onHold).getByLabelText('Search players on hold'), 'zed');
+    expect(names()).toEqual([]);
+    expect(within(onHold).getByText(/No one on hold matches/)).toBeTruthy();
+  });
+
+  it('marks Team-up pairs in Match History', async () => {
+    const add = (state, id) =>
+      tournamentReducer(state, { type: 'ADD_PLAYER', player: { id, name: `P${id}`, skill: 'Beginner' } });
+    // 1 and 2 team up before anyone else arrives; 3 and 4 complete the match.
+    let state = add(add(initialState, '1'), '2');
+    for (const id of ['1', '2']) state = tournamentReducer(state, { type: 'HOLD_PLAYER', playerId: id });
+    state = tournamentReducer(state, { type: 'TEAM_UP', playerIds: ['1', '2'] });
+    state = add(add(state, '3'), '4');
+    state = tournamentReducer(state, { type: 'START_MATCH', courtId: 1, startedAt: new Date().toISOString() });
+    state = tournamentReducer(state, {
+      type: 'FINISH_MATCH',
+      courtId: 1,
+      scores: [11, 5],
+      finishedAt: new Date().toISOString(),
+    });
+    expect(state.matchHistory[0].teamUp).toEqual([true, false]);
+
+    render(<LocalEvent canEdit={false} initial={state} />);
+    const history = screen.getByRole('heading', { name: /Match History/ }).parentElement;
+    expect(within(history).getAllByText('🤝 Team-up')).toHaveLength(1);
+  });
 });
 

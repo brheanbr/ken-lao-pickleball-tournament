@@ -779,7 +779,16 @@ h1 {
 .list-toolbar {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
   margin: -6px 0 12px;
+}
+
+.list-search {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  font-size: 0.9rem;
 }
 
 button.small {

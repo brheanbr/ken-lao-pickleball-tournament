@@ -74,7 +74,7 @@ Pushing to `main` deploys automatically through Workers Builds.
   sees it as it is. **Reset Event** clears everything for everyone.
 
 - **Hold:** taking a break? **Hold** moves a waiting player to the **On Hold** list at the
-  bottom of the page. They keep all their records but aren't matched. **Back in** returns them
+  bottom of the page (searchable by name). They keep all their records but aren't matched. **Back in** returns them
   to the end of the queue, level with the players waiting (like a latecomer, so no catch-up
   games for the matches they missed).
 
@@ -82,7 +82,7 @@ Pushing to `main` deploys automatically through Workers Builds.
   practise with their tournament partner. Hold both, then press **🤝 Team up** in the On Hold
   panel and pick them. They join the end of Up Next together and always play on the same
   side (this overrides partner rotation), while each keeps their own record. A 🤝 chip in
-  Up Next and On Hold shows who's partnered with whom, and courts tag the pair "Team-up".
+  Up Next and On Hold shows who's partnered with whom, and courts and Match History tag the pair "Team-up".
   Holding either partner holds both; **Back in** returns both, and **Cancel team-up** (while
   on hold) splits them. Removing a partner ends the Team-up; the other stays in Up Next.
   Change matchup can't split a pair. A pair waits a match rather than be split when only one

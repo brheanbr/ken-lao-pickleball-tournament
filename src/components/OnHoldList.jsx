@@ -17,28 +17,47 @@ export default function OnHoldList({
   onCancelTeamUp,
 }) {
   const [isTeamingUp, setIsTeamingUp] = useState(false);
+  const [search, setSearch] = useState('');
   const available = players.filter((p) => !partnerOf(p.id));
+  const query = search.trim().toLowerCase();
+  const shown = query
+    ? players.filter((p) => p.name.toLowerCase().includes(query))
+    : players;
 
   return (
     <>
-      {onTeamUp && (
+      {(onTeamUp || players.length > 0) && (
         <div className="list-toolbar">
-          <button
-            className="ghost small"
-            onClick={() => setIsTeamingUp(true)}
-            disabled={available.length < 2}
-            title={available.length < 2 ? 'Put two players on hold to team them up' : undefined}
-          >
-            🤝 Team up
-          </button>
+          {players.length > 0 && (
+            <input
+              type="search"
+              className="list-search"
+              placeholder="Search by name"
+              aria-label="Search players on hold"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          )}
+          {onTeamUp && (
+            <button
+              className="ghost small"
+              onClick={() => setIsTeamingUp(true)}
+              disabled={available.length < 2}
+              title={available.length < 2 ? 'Put two players on hold to team them up' : undefined}
+            >
+              🤝 Team up
+            </button>
+          )}
         </div>
       )}
 
-      {players.length === 0 ? (
-        <p className="empty">No players on hold.</p>
-      ) : (
+      {players.length === 0 && <p className="empty">No players on hold.</p>}
+      {players.length > 0 && shown.length === 0 && (
+        <p className="empty">No one on hold matches “{search.trim()}”.</p>
+      )}
+      {shown.length > 0 && (
         <ul className="player-queue on-hold">
-          {players.map((player) => {
+          {shown.map((player) => {
             const partner = partnerOf(player.id);
             return (
               <li key={player.id} className={partner ? 'teamed' : undefined}>

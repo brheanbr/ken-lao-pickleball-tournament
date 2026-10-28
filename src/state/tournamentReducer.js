@@ -170,6 +170,8 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
     teams: [teamNames(teamA), teamNames(teamB)],
     // Ids in team order, so matchmaking can count who has met whom.
     playerIds: court.playerIds,
+    // Which sides were Team-up pairs, kept so history stays right if they split later.
+    teamUp: [teamA, teamB].map(([a, b]) => partnerOf(state, a) === b),
     scores: [scoreA, scoreB],
     // Courts started before timing existed have no start time.
     startedAt: court.startedAt ?? null,

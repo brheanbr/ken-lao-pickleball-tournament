@@ -32,12 +32,22 @@ function MatchRow({ match }) {
         )}
       </div>
       <div className="match-result">
-        <span className={teamClass(0)}>{match.teams[0].join(' & ')}</span>
+        <TeamCell match={match} index={0} className={teamClass(0)} />
         <span className="final-score">
           {scoreA} – {scoreB}
         </span>
-        <span className={teamClass(1)}>{match.teams[1].join(' & ')}</span>
+        <TeamCell match={match} index={1} className={teamClass(1)} />
       </div>
     </li>
+  );
+}
+
+// Matches recorded before Team-ups existed have no teamUp flags.
+function TeamCell({ match, index, className }) {
+  return (
+    <span className={className}>
+      {match.teams[index].join(' & ')}
+      {match.teamUp?.[index] && <span className="team-up-tag">🤝 Team-up</span>}
+    </span>
   );
 }

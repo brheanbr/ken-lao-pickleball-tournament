@@ -107,6 +107,7 @@ describe('tournamentReducer', () => {
           ['P3', 'P4'],
         ],
         playerIds: ['1', '2', '3', '4'],
+        teamUp: [false, false],
         scores: [11, 7],
         startedAt: STARTED_AT,
         finishedAt: FINISHED_AT,
