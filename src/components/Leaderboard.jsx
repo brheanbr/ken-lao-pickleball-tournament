@@ -20,10 +20,10 @@ export default function Leaderboard({ players }) {
           <tr>
             <th>#</th>
             <th>Player</th>
-            <th>Level</th>
-            <th className="num">GP</th>
+            <th className="hide-narrow">Level</th>
+            <th className="num hide-tiny">GP</th>
             <th className="num">W</th>
-            <th className="num">L</th>
+            <th className="num hide-narrow">L</th>
             <th className="num">Win %</th>
             <th className="num">Pts +/-</th>
           </tr>
@@ -34,13 +34,15 @@ export default function Leaderboard({ players }) {
               <td>
                 <Rank index={index} />
               </td>
-              <td className="player-name">{player.name}</td>
-              <td>
+              <td className="player-name" title={player.name}>
+                {player.name}
+              </td>
+              <td className="hide-narrow">
                 <SkillBadge skill={player.skill} />
               </td>
-              <td className="num">{gamesPlayed(player)}</td>
+              <td className="num hide-tiny">{gamesPlayed(player)}</td>
               <td className="num">{player.wins}</td>
-              <td className="num">{player.losses}</td>
+              <td className="num hide-narrow">{player.losses}</td>
               <td className="num">{Math.round(winRate(player) * 100)}%</td>
               <td className="num">
                 <PointDiff value={pointDiff(player)} />

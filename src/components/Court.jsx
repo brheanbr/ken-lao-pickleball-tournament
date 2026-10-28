@@ -3,6 +3,7 @@ import { isPending } from '../state/tournamentReducer';
 import { splitIntoTeams } from '../utils/matchmaking';
 import { isValidResult } from '../utils/results';
 import { formatDuration } from '../utils/time';
+import ConfirmDialog from './ConfirmDialog';
 import MatchupEditor from './MatchupEditor';
 import SkillBadge from './SkillBadge';
 
@@ -134,14 +135,20 @@ function ScoreForm({ players, onSubmit }) {
   const [teamA, teamB] = splitIntoTeams(players);
   const [scoreA, scoreB] = scores.map(toScore);
   const canSubmit = isValidResult(scoreA, scoreB);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   function setScore(teamIndex, value) {
     setScores((prev) => prev.map((s, i) => (i === teamIndex ? value : s)));
   }
 
+  // Results can't be undone, so the organizer checks them before saving.
   function handleSubmit(event) {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (canSubmit) setIsConfirming(true);
+  }
+
+  function handleConfirm() {
+    setIsConfirming(false);
     onSubmit([scoreA, scoreB]);
     setScores(EMPTY_SCORES);
   }
@@ -154,7 +161,30 @@ function ScoreForm({ players, onSubmit }) {
       <button type="submit" className="record-button" disabled={!canSubmit}>
         Record Result
       </button>
+
+      {isConfirming && (
+        <ConfirmDialog
+          title="Record this result?"
+          onConfirm={handleConfirm}
+          onCancel={() => setIsConfirming(false)}
+        >
+          <div className="confirm-result">
+            <ResultLine team={teamA} score={scoreA} won={scoreA > scoreB} />
+            <ResultLine team={teamB} score={scoreB} won={scoreB > scoreA} />
+          </div>
+          <p className="dialog-note">Results can&apos;t be changed once recorded.</p>
+        </ConfirmDialog>
+      )}
     </form>
+  );
+}
+
+function ResultLine({ team, score, won }) {
+  return (
+    <div className={won ? 'result-line winner' : 'result-line'}>
+      <span className="team-names">{teamNames(team)}</span>
+      <span className="result-score">{score}</span>
+    </div>
   );
 }
 
