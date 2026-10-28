@@ -11,9 +11,13 @@ export default function PlayerQueue({ players, onRemove }) {
       {players.map((player, index) => (
         <li key={player.id}>
           <span className="position">{index + 1}</span>
-          <span className="player-name">{player.name}</span>
-          <span className="games">{gamesPlayed(player)} GP</span>
-          <SkillBadge skill={player.skill} />
+          <span className="queue-info">
+            <span className="player-name">{player.name}</span>
+            <span className="queue-meta">
+              <SkillBadge skill={player.skill} />
+              <span className="games">{gamesPlayed(player)} GP</span>
+            </span>
+          </span>
           {onRemove && (
             <button
               className="text-button danger"

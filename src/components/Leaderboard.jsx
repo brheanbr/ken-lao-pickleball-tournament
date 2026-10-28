@@ -23,7 +23,7 @@ export default function Leaderboard({ players }) {
             <th className="hide-narrow">Level</th>
             <th className="num hide-tiny">GP</th>
             <th className="num">W</th>
-            <th className="num hide-narrow">L</th>
+            <th className="num">L</th>
             <th className="num">Win %</th>
             <th className="num">Pts +/-</th>
           </tr>
@@ -35,7 +35,7 @@ export default function Leaderboard({ players }) {
                 <Rank index={index} />
               </td>
               <td className="player-name" title={player.name}>
-                {/* On phones the Level column is hidden and the bars sit by the name. */}
+                {/* On phones the Level column is hidden and the level sits under the name. */}
                 <span className="name-cell">
                   <span className="name-text">{player.name}</span>
                   <span className="show-narrow">
@@ -48,7 +48,7 @@ export default function Leaderboard({ players }) {
               </td>
               <td className="num hide-tiny">{gamesPlayed(player)}</td>
               <td className="num">{player.wins}</td>
-              <td className="num hide-narrow">{player.losses}</td>
+              <td className="num">{player.losses}</td>
               <td className="num">{Math.round(winRate(player) * 100)}%</td>
               <td className="num">
                 <PointDiff value={pointDiff(player)} />
