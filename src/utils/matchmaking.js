@@ -18,7 +18,17 @@ const skillIndex = (player) => SKILL_LEVELS.indexOf(player.skill);
 
 const skillGap = (a, b) => Math.abs(skillIndex(a) - skillIndex(b));
 
-const byGamesPlayed = (a, b) => gamesPlayed(a) - gamesPlayed(b);
+/**
+ * Turns in the rotation: games played plus the games a latecomer was counted
+ * as having played when they arrived, so they wait their turn like everyone
+ * else instead of playing until they catch up. Only used for fairness;
+ * stats shown on screen use real games.
+ */
+export function turnsTaken(player) {
+  return gamesPlayed(player) + (player.gamesOffset ?? 0);
+}
+
+const byTurns = (a, b) => turnsTaken(a) - turnsTaken(b);
 
 /** Win rate smoothed so a new player counts as 50%, not 0%. */
 export const winRating = (player) => (player.wins + 1) / (gamesPlayed(player) + 2);
@@ -74,12 +84,12 @@ export function pickMode(roll, weights = DEFAULT_WEIGHTS) {
 /**
  * Picks the next doubles match from the queue (longest-waiting first).
  *
- * Fairness comes first whatever the mode:
- * - The player with the fewest games always plays (longest wait breaks ties).
- * - Anyone with fewer games than the boundary (the games count of the last
+ * Fairness comes first whatever the mode, counted in turns (see turnsTaken):
+ * - The player with the fewest turns always plays (longest wait breaks ties).
+ * - Anyone with fewer turns than the boundary (the turn count of the last
  *   open spot) always plays too.
  * - The mode only decides who fills the remaining spots from the players
- *   at the boundary, so nobody is skipped for someone with more games.
+ *   at the boundary, so nobody is skipped for someone with more turns.
  *
  * Returns players in team order [A, A, B, B], or null if fewer than four wait.
  */
@@ -87,10 +97,10 @@ export function findNextMatch(queue, { mode = 'games', meetings = NO_MEETINGS } 
   if (queue.length < PLAYERS_PER_MATCH) return null;
 
   // Array sort is stable, so queue order (wait time) breaks every tie.
-  const [anchor, ...others] = [...queue].sort(byGamesPlayed);
-  const boundary = gamesPlayed(others[PLAYERS_PER_MATCH - 2]);
-  const certain = others.filter((p) => gamesPlayed(p) < boundary);
-  const tier = others.filter((p) => gamesPlayed(p) === boundary);
+  const [anchor, ...others] = [...queue].sort(byTurns);
+  const boundary = turnsTaken(others[PLAYERS_PER_MATCH - 2]);
+  const certain = others.filter((p) => turnsTaken(p) < boundary);
+  const tier = others.filter((p) => turnsTaken(p) === boundary);
 
   const chosen = [anchor, ...certain];
   const needed = PLAYERS_PER_MATCH - chosen.length;

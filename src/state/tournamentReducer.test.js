@@ -243,5 +243,36 @@ describe('tournamentReducer', () => {
     });
     expect(state.courts[0].matchedBy).toBe('record');
   });
+
+  describe('latecomers', () => {
+    const addLate = (state, id = 'late') =>
+      tournamentReducer(state, {
+        type: 'ADD_PLAYER',
+        player: { id, name: 'Late', skill: 'Beginner' },
+      });
+
+    it('counts early arrivals as having taken no turns', () => {
+      const state = addPlayers(initialState, 5);
+      for (const player of Object.values(state.players)) {
+        expect(player.gamesOffset).toBe(0);
+      }
+    });
+
+    it('starts a latecomer level with the players waiting, not those on court', () => {
+      // After one match, 5 (no games) and 1–3 are called up; 4 (one game) waits.
+      const state = addLate(finishMatch(startMatch(addPlayers(initialState, 5))));
+      expect(state.courts[0].playerIds).toContain('5');
+      expect(state.queue).toEqual(['4', 'late']);
+      expect(state.players.late.gamesOffset).toBe(1);
+    });
+
+    it('uses everyone when nobody is waiting', () => {
+      // All four are back on court with one game each; the queue is empty.
+      let state = finishMatch(startMatch(addPlayers(initialState, 4)));
+      expect(state.queue).toEqual([]);
+      state = addLate(state);
+      expect(state.players.late.gamesOffset).toBe(1);
+    });
+  });
 });
 

@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { SKILL_LEVELS } from '../constants/skillLevels';
 import { initialState, isPending, tournamentReducer } from '../state/tournamentReducer';
-import { buildMeetings, findNextMatch, MATCH_MODES, pickMode, splitIntoTeams } from './matchmaking';
+import {
+  buildMeetings,
+  findNextMatch,
+  gamesPlayed,
+  MATCH_MODES,
+  pickMode,
+  splitIntoTeams,
+  turnsTaken,
+} from './matchmaking';
 import { seededRandom } from './random';
 
 const player = (id, skill, games = 0) => ({
@@ -137,6 +145,26 @@ describe('findNextMatch modes', () => {
   });
 });
 
+describe('latecomers', () => {
+  it("wait their turn instead of jumping ahead to catch up on games", () => {
+    // 1–4 have waited longest with 2 games; 7 just arrived with none but is
+    // counted level with the queue (an offset of 2).
+    const queue = [
+      player(1, 'Beginner', 2),
+      player(2, 'Beginner', 2),
+      player(3, 'Beginner', 2),
+      player(4, 'Beginner', 2),
+      player(5, 'Beginner', 3),
+      { ...player(7, 'Beginner', 0), gamesOffset: 2 },
+    ];
+    expect(ids(findNextMatch(queue))).toEqual([1, 2, 3, 4]);
+
+    // Without the offset they would play first.
+    const unlevelled = queue.map((p) => ({ ...p, gamesOffset: 0 }));
+    expect(ids(findNextMatch(unlevelled))).toContain(7);
+  });
+});
+
 describe('pickMode', () => {
   it('splits rolls in proportion to the weights', () => {
     expect(pickMode(0, [80, 10, 10])).toBe('games');
@@ -226,4 +254,43 @@ describe('matchmaking over a long session', () => {
     expect(mixed).toBeLessThan(gamesOnly);
     expect(freshOnly).toBeLessThan(mixed);
   });
+
+  it('gives a latecomer no catch-up streak', () => {
+    const rng = seededRandom(7);
+    const act = (state, action) =>
+      tournamentReducer(state, {
+        ...action,
+        match: { seed: Math.floor(rng() * 2 ** 32), weights: [80, 10, 10] },
+      });
+    const inPlay = [];
+    const playMatches = (state, count) => {
+      const target = state.matchHistory.length + count;
+      while (state.matchHistory.length < target) {
+        for (const court of state.courts.filter(isPending)) {
+          state = act(state, { type: 'START_MATCH', courtId: court.id, startedAt: 'x' });
+          inPlay.push(court.id);
+        }
+        state = act(state, { type: 'FINISH_MATCH', courtId: inPlay.shift(), scores: [11, 5], finishedAt: 'y' });
+        const turns = Object.values(state.players).map(turnsTaken);
+        expect(Math.max(...turns) - Math.min(...turns)).toBeLessThanOrEqual(1);
+      }
+      return state;
+    };
+
+    // 8 players on 2 courts, then one more arrives after 20 matches.
+    let state = initialState;
+    for (let i = 1; i <= 8; i++) {
+      state = act(state, { type: 'ADD_PLAYER', player: { id: String(i), name: `P${i}`, skill: 'Beginner' } });
+    }
+    state = playMatches(state, 20);
+    const before = Object.fromEntries(Object.values(state.players).map((p) => [p.id, gamesPlayed(p)]));
+    state = act(state, { type: 'ADD_PLAYER', player: { id: 'late', name: 'Late', skill: 'Beginner' } });
+    state = playMatches(state, 20);
+
+    const gained = (p) => gamesPlayed(p) - (before[p.id] ?? 0);
+    const others = Object.values(state.players).filter((p) => p.id !== 'late').map(gained);
+    // Over the same stretch, the latecomer plays no more than anyone else did.
+    expect(gained(state.players.late)).toBeLessThanOrEqual(Math.max(...others));
+  });
 });
+

@@ -1,5 +1,11 @@
 import { PLAYERS_PER_MATCH } from '../constants/skillLevels';
-import { buildMeetings, findNextMatch, pickMode, splitIntoTeams } from '../utils/matchmaking';
+import {
+  buildMeetings,
+  findNextMatch,
+  pickMode,
+  splitIntoTeams,
+  turnsTaken,
+} from '../utils/matchmaking';
 import { seededRandom } from '../utils/random';
 import { isValidResult } from '../utils/results';
 
@@ -45,6 +51,7 @@ function applyAction(state, action) {
         losses: 0,
         pointsFor: 0,
         pointsAgainst: 0,
+        gamesOffset: arrivalTurns(state),
       };
       return {
         ...state,
@@ -129,6 +136,20 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
     courts: state.courts.map((c) => (c.id === courtId ? openCourt(c.id) : c)),
     matchHistory: [...state.matchHistory, match],
   };
+}
+
+/**
+ * The turns a newly arrived player is counted as having taken, so they start
+ * level with the players waiting instead of getting catch-up games: the
+ * fewest turns in the queue, or among everyone if nobody is waiting.
+ *
+ * The queue comes first because players on court can be a game behind it;
+ * levelling with them would let a latecomer jump the whole line.
+ */
+function arrivalTurns(state) {
+  const waiting = state.queue.map((id) => state.players[id]);
+  const field = waiting.length > 0 ? waiting : Object.values(state.players);
+  return field.length > 0 ? Math.min(...field.map(turnsTaken)) : 0;
 }
 
 function recordTeamResult(players, teamIds, pointsFor, pointsAgainst) {

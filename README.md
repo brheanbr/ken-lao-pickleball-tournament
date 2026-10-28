@@ -38,11 +38,14 @@ Pushing to `main` deploys automatically through Workers Builds.
 - **Auto queue:** players join the back of the queue with a skill level. Whenever a court
   is open and at least four players are waiting, the court calls up the next matchup as
   **Next up**. Press **Start Match** once those players are on court.
-- **Strictly fair rotation:** the waiting player with the fewest games always plays next
-  (longest wait breaks ties), and nobody is ever skipped for someone who has played more.
-  Games played across all players stay within one of each other. Players who join late play
-  until they catch up.
-- **Varied matchups:** among players on the same games count, each new matchup rolls for one
+- **Strictly fair rotation:** the waiting player with the fewest turns always plays next
+  (longest wait breaks ties), and nobody is ever skipped for someone who has had more turns.
+  Turns across all players stay within one of each other.
+- **No special treatment for latecomers:** a player who arrives mid-event starts level with
+  the players waiting (counted as having the fewest turns in the queue) and joins the back of
+  the line. They play their fair share from then on, with no catch-up games. Turns are only
+  used for the rotation; GP and every other stat show real games.
+- **Varied matchups:** among players on the same number of turns, each new matchup rolls for one
   of three rules (80/10/10 by default):
   - **Games played:** closest skill level, then people they've met least.
   - **Win record:** closest win/loss record (new players count as 50%). Tagged "Matched by
