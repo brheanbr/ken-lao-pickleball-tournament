@@ -35,7 +35,13 @@ export default function Leaderboard({ players }) {
                 <Rank index={index} />
               </td>
               <td className="player-name" title={player.name}>
-                {player.name}
+                {/* On phones the Level column is hidden and the bars sit by the name. */}
+                <span className="name-cell">
+                  <span className="name-text">{player.name}</span>
+                  <span className="show-narrow">
+                    <SkillBadge skill={player.skill} />
+                  </span>
+                </span>
               </td>
               <td className="hide-narrow">
                 <SkillBadge skill={player.skill} />

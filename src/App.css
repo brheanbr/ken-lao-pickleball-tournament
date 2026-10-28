@@ -19,12 +19,13 @@
   --accent-soft: rgba(198, 244, 50, 0.12);
   --danger: #f87171;
 
-  --beginner: #60a5fa;
-  --beginner-soft: rgba(96, 165, 250, 0.15);
+  --beginner: #4ade80;
+  --beginner-soft: rgba(74, 222, 128, 0.15);
   --intermediate: #fbbf24;
   --intermediate-soft: rgba(251, 191, 36, 0.15);
-  --advanced: #f472b6;
-  --advanced-soft: rgba(244, 114, 182, 0.15);
+  --advanced: #f87171;
+  --advanced-soft: rgba(248, 113, 113, 0.15);
+  --skill-off: rgba(138, 150, 178, 0.3);
 
   --gold: #fbbf24;
   --gold-soft: rgba(251, 191, 36, 0.12);
@@ -56,12 +57,13 @@
     --accent-soft: rgba(132, 204, 22, 0.16);
     --danger: #dc2626;
 
-    --beginner: #1d4ed8;
-    --beginner-soft: rgba(37, 99, 235, 0.1);
+    --beginner: #16a34a;
+    --beginner-soft: rgba(22, 163, 74, 0.12);
     --intermediate: #b45309;
     --intermediate-soft: rgba(245, 158, 11, 0.14);
-    --advanced: #be185d;
-    --advanced-soft: rgba(236, 72, 153, 0.12);
+    --advanced: #dc2626;
+    --advanced-soft: rgba(220, 38, 38, 0.1);
+    --skill-off: rgba(100, 116, 139, 0.22);
 
     --gold: #ca8a04;
     --gold-soft: rgba(234, 179, 8, 0.14);
@@ -473,29 +475,41 @@ h1 {
   }
 }
 
-/* ---------- Skill badges ---------- */
-.badge {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
+/* ---------- Skill bars ---------- */
+.skill-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 16px;
+  flex-shrink: 0;
+  vertical-align: middle;
 }
 
-.badge-beginner {
-  color: var(--beginner);
-  background: var(--beginner-soft);
+.skill-bar {
+  width: 5px;
+  height: 6px;
+  border-radius: 2px 2px 1px 1px;
+  background: var(--skill-off);
 }
 
-.badge-intermediate {
-  color: var(--intermediate);
-  background: var(--intermediate-soft);
+.skill-bar:nth-child(2) {
+  height: 11px;
 }
 
-.badge-advanced {
-  color: var(--advanced);
-  background: var(--advanced-soft);
+.skill-bar:nth-child(3) {
+  height: 16px;
+}
+
+.skill-beginner .lit {
+  background: var(--beginner);
+}
+
+.skill-intermediate .lit {
+  background: var(--intermediate);
+}
+
+.skill-advanced .lit {
+  background: var(--advanced);
 }
 
 /* ---------- Queue ---------- */
@@ -727,10 +741,29 @@ h1 {
   max-width: 0;
   min-width: 90px;
   overflow: hidden;
+}
+
+.name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.name-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.show-narrow {
+  display: none;
+}
+
 @media (max-width: 560px) {
+  .show-narrow {
+    display: inline-flex;
+  }
+
   .leaderboard th,
   .leaderboard td {
     padding: 0 8px;
