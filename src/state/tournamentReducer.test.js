@@ -1,0 +1,190 @@
+import { describe, it, expect } from 'vitest';
+import { tournamentReducer, initialState } from './tournamentReducer';
+
+function addPlayers(state, count, skill = 'Beginner', startId = 1) {
+  for (let i = 0; i < count; i++) {
+    const id = String(startId + i);
+    state = tournamentReducer(state, {
+      type: 'ADD_PLAYER',
+      player: { id, name: `P${id}`, skill },
+    });
+  }
+  return state;
+}
+
+const startMatch = (state, courtId = 1) =>
+  tournamentReducer(state, { type: 'START_MATCH', courtId });
+
+const finishMatch = (state, scores = [11, 7], courtId = 1) =>
+  tournamentReducer(state, {
+    type: 'FINISH_MATCH',
+    courtId,
+    scores,
+    finishedAt: '2026-10-28T10:00:00.000Z',
+  });
+
+describe('tournamentReducer', () => {
+  it('queues players until a match is possible', () => {
+    const state = addPlayers(initialState, 3);
+    expect(state.queue).toEqual(['1', '2', '3']);
+    expect(state.courts[0].playerIds).toBeNull();
+  });
+
+  it('calls up the next matchup as soon as four players are waiting', () => {
+    const state = addPlayers(initialState, 5);
+    expect(state.courts[0]).toEqual({
+      id: 1,
+      playerIds: ['1', '2', '3', '4'],
+      status: 'pending',
+    });
+    expect(state.queue).toEqual(['5']);
+  });
+
+  it('starts a called-up match', () => {
+    const state = startMatch(addPlayers(initialState, 4));
+    expect(state.courts[0].status).toBe('playing');
+  });
+
+  it('cannot record a result before the match starts', () => {
+    const before = addPlayers(initialState, 4);
+    expect(finishMatch(before)).toBe(before);
+  });
+
+  it('fills every open court it can', () => {
+    let state = addPlayers(initialState, 4, 'Beginner', 1);
+    state = addPlayers(state, 4, 'Advanced', 5);
+    expect(state.courts[0].playerIds).toEqual(['1', '2', '3', '4']);
+    expect(state.courts[1].playerIds).toEqual(['5', '6', '7', '8']);
+  });
+
+  it('records results and requeues players for the next match', () => {
+    const state = finishMatch(startMatch(addPlayers(initialState, 5)));
+
+    expect(state.players['1']).toMatchObject({
+      wins: 1,
+      losses: 0,
+      pointsFor: 11,
+      pointsAgainst: 7,
+    });
+    expect(state.players['3']).toMatchObject({
+      wins: 0,
+      losses: 1,
+      pointsFor: 7,
+      pointsAgainst: 11,
+    });
+    expect(state.matchHistory).toEqual([
+      {
+        id: 1,
+        courtId: 1,
+        teams: [
+          ['P1', 'P2'],
+          ['P3', 'P4'],
+        ],
+        scores: [11, 7],
+        finishedAt: '2026-10-28T10:00:00.000Z',
+      },
+    ]);
+    // The court clears and calls up the next matchup. Player 5 waited
+    // longest with the fewest games, so they lead it.
+    expect(state.courts[0]).toEqual({
+      id: 1,
+      playerIds: ['5', '1', '2', '3'],
+      status: 'pending',
+    });
+    expect(state.queue).toEqual(['4']);
+  });
+
+  it('ignores a tied result', () => {
+    const before = startMatch(addPlayers(initialState, 4));
+    expect(finishMatch(before, [9, 9])).toBe(before);
+  });
+
+  it('swaps a waiting player into a match and bumps the replaced player to the front', () => {
+    let state = addPlayers(initialState, 6);
+    // Court 1: 1-4, queue: 5, 6
+    state = tournamentReducer(state, {
+      type: 'CHANGE_MATCHUP',
+      courtId: 1,
+      playerIds: ['1', '6', '3', '4'],
+    });
+    expect(state.courts[0].playerIds).toEqual(['1', '6', '3', '4']);
+    expect(state.queue).toEqual(['2', '5']);
+  });
+
+  it('auto-starts a balanced mixed-level match when four players are waiting', () => {
+    let state = addPlayers(initialState, 2, 'Beginner', 1);
+    state = addPlayers(state, 2, 'Advanced', 3);
+    expect(state.courts[0].playerIds).toEqual(['1', '4', '2', '3']);
+    expect(state.queue).toEqual([]);
+  });
+
+  it('keeps games played within one of each other across rotations', () => {
+    let state = addPlayers(initialState, 6);
+    for (let round = 0; round < 6; round++) {
+      state = finishMatch(startMatch(state));
+      const games = Object.values(state.players).map((p) => p.wins + p.losses);
+      expect(Math.max(...games) - Math.min(...games)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('rejects a matchup with duplicate or unavailable players', () => {
+    const before = addPlayers(initialState, 5);
+    const duplicate = tournamentReducer(before, {
+      type: 'CHANGE_MATCHUP',
+      courtId: 1,
+      playerIds: ['1', '1', '3', '4'],
+    });
+    const unknown = tournamentReducer(before, {
+      type: 'CHANGE_MATCHUP',
+      courtId: 1,
+      playerIds: ['1', '2', '3', '99'],
+    });
+    expect(duplicate).toBe(before);
+    expect(unknown).toBe(before);
+  });
+
+  it('removes a waiting player', () => {
+    let state = addPlayers(initialState, 2);
+    state = tournamentReducer(state, { type: 'REMOVE_PLAYER', playerId: '1' });
+    expect(state.queue).toEqual(['2']);
+    expect(state.players['1']).toBeUndefined();
+  });
+
+  it('does not remove a player who is on court', () => {
+    const before = addPlayers(initialState, 4);
+    const after = tournamentReducer(before, {
+      type: 'REMOVE_PLAYER',
+      playerId: '1',
+    });
+    expect(after).toBe(before);
+  });
+
+  it('fills a newly added court from the queue', () => {
+    let state = addPlayers(initialState, 12);
+    expect(state.queue).toHaveLength(4);
+    state = tournamentReducer(state, { type: 'ADD_COURT' });
+    expect(state.courts[2].playerIds).toEqual(['9', '10', '11', '12']);
+  });
+
+  it('does not remove a court with a match in play', () => {
+    const before = startMatch(addPlayers(initialState, 4));
+    expect(
+      tournamentReducer(before, { type: 'REMOVE_COURT', courtId: 1 })
+    ).toBe(before);
+  });
+
+  it('returns a called-up matchup to the front of the queue when its court is removed', () => {
+    let state = addPlayers(initialState, 5);
+    state = tournamentReducer(state, { type: 'REMOVE_COURT', courtId: 2 });
+    state = tournamentReducer(state, { type: 'REMOVE_COURT', courtId: 1 });
+    expect(state.courts).toEqual([]);
+    expect(state.queue).toEqual(['1', '2', '3', '4', '5']);
+  });
+
+  it('resets the event', () => {
+    const state = tournamentReducer(addPlayers(initialState, 5), {
+      type: 'RESET_EVENT',
+    });
+    expect(state).toEqual(initialState);
+  });
+});

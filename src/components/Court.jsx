@@ -1,0 +1,156 @@
+import { useState } from 'react';
+import { isPending } from '../state/tournamentReducer';
+import { splitIntoTeams } from '../utils/matchmaking';
+import { isValidResult } from '../utils/results';
+import MatchupEditor from './MatchupEditor';
+import SkillBadge from './SkillBadge';
+
+const EMPTY_SCORES = ['', ''];
+
+const toScore = (value) => (value === '' ? NaN : Number(value));
+
+const teamNames = (team) => team.map((p) => p.name).join(' & ');
+
+export default function Court({
+  court,
+  players,
+  queuedPlayers,
+  onStart,
+  onFinish,
+  onChangeMatchup,
+  onRemove,
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+
+  function handleSaveMatchup(playerIds) {
+    onChangeMatchup(playerIds);
+    setIsEditing(false);
+  }
+
+  if (isEditing) {
+    return (
+      <div className="court court-editing">
+        <CourtHeader courtId={court.id} label="Edit matchup" />
+        <MatchupEditor
+          initialIds={court.playerIds}
+          candidates={[...players, ...queuedPlayers]}
+          onSave={handleSaveMatchup}
+          onCancel={() => setIsEditing(false)}
+        />
+      </div>
+    );
+  }
+
+  if (!players) {
+    return (
+      <div className="court">
+        <CourtHeader courtId={court.id} label="Open" />
+        <p className="empty">Waiting for 4 players.</p>
+        <div className="court-actions">
+          <button className="text-button danger" onClick={onRemove}>
+            Remove court
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isPending(court)) {
+    const [teamA, teamB] = splitIntoTeams(players);
+    return (
+      <div className="court court-pending">
+        <CourtHeader courtId={court.id} label="Next up" players={players} />
+        <div className="next-up">
+          <span className="team-names">{teamNames(teamA)}</span>
+          <div className="versus">vs</div>
+          <span className="team-names">{teamNames(teamB)}</span>
+        </div>
+        <button onClick={onStart}>Start Match</button>
+        <div className="court-actions">
+          <button className="text-button" onClick={() => setIsEditing(true)}>
+            Change matchup
+          </button>
+          <button className="text-button danger" onClick={onRemove}>
+            Remove court
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="court court-active">
+      <CourtHeader courtId={court.id} label="In play" players={players} />
+      <ScoreForm players={players} onSubmit={onFinish} />
+      <div className="court-actions">
+        <button className="text-button" onClick={() => setIsEditing(true)}>
+          Change matchup
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CourtHeader({ courtId, label, players }) {
+  const skills = new Set(players?.map((p) => p.skill));
+
+  return (
+    <div className="court-header">
+      <div className="court-title">
+        <h3>Court {courtId}</h3>
+        <span className="status">{label}</span>
+      </div>
+      {skills.size === 1 && <SkillBadge skill={players[0].skill} />}
+      {skills.size > 1 && <span className="status">Mixed levels</span>}
+    </div>
+  );
+}
+
+function ScoreForm({ players, onSubmit }) {
+  const [scores, setScores] = useState(EMPTY_SCORES);
+  const [teamA, teamB] = splitIntoTeams(players);
+  const [scoreA, scoreB] = scores.map(toScore);
+  const canSubmit = isValidResult(scoreA, scoreB);
+
+  function setScore(teamIndex, value) {
+    setScores((prev) => prev.map((s, i) => (i === teamIndex ? value : s)));
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    if (!canSubmit) return;
+    onSubmit([scoreA, scoreB]);
+    setScores(EMPTY_SCORES);
+  }
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <TeamRow team={teamA} score={scores[0]} onChange={(v) => setScore(0, v)} />
+      <div className="versus">vs</div>
+      <TeamRow team={teamB} score={scores[1]} onChange={(v) => setScore(1, v)} />
+      <button type="submit" className="record-button" disabled={!canSubmit}>
+        Record Result
+      </button>
+    </form>
+  );
+}
+
+function TeamRow({ team, score, onChange }) {
+  const names = teamNames(team);
+
+  return (
+    <div className="team-row">
+      <span className="team-names">{names}</span>
+      <input
+        type="number"
+        min="0"
+        inputMode="numeric"
+        className="score-input"
+        aria-label={`Score for ${names}`}
+        placeholder="0"
+        value={score}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
