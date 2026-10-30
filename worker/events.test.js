@@ -8,6 +8,7 @@ import {
   goLive,
   isFull,
   migrateLegacy,
+  summarize,
   updateEvent,
   validateDetails,
   validateNickname,
@@ -86,6 +87,48 @@ describe('event lifecycle', () => {
     const events = updateEvent(create([], 'a'), 'a', { ...DETAILS, name: 'Renamed' }).events;
     expect(events[0].name).toBe('Renamed');
     expect(updateEvent(events, 'zzz', DETAILS).error).toBeTruthy();
+  });
+});
+
+describe('results', () => {
+  const player = (id, wins, losses, pointsFor, pointsAgainst, extra = {}) => ({
+    id, name: `P${id}`, skill: 'Beginner', wins, losses, pointsFor, pointsAgainst, ...extra,
+  });
+  const state = {
+    ...initialState,
+    players: {
+      1: player('1', 2, 1, 30, 25),
+      2: player('2', 3, 0, 33, 20),
+      3: player('3', 2, 1, 32, 20),
+      4: player('4', 0, 3, 15, 33, { removed: true }),
+      5: player('5', 0, 0, 0, 0),
+    },
+    matchHistory: [{}, {}, {}],
+  };
+
+  it('keeps the top three who played, ranked like the leaderboard', () => {
+    expect(summarize(state)).toEqual({
+      podium: [
+        { name: 'P2', wins: 3, losses: 0, diff: 13 },
+        { name: 'P3', wins: 2, losses: 1, diff: 12 },
+        { name: 'P1', wins: 2, losses: 1, diff: 5 },
+      ],
+      players: 4,
+      matches: 3,
+    });
+  });
+
+  it('has an empty podium when nobody played', () => {
+    expect(summarize(initialState).podium).toEqual([]);
+    expect(summarize(undefined)).toEqual({ podium: [], players: 0, matches: 0 });
+  });
+
+  it('are saved when an event ends and cleared when it reopens', () => {
+    let events = goLive(createEvent([], DETAILS, { id: 'a', now: NOW }).events, 'a', NOW).events;
+    events = endEvent(events, 'a', NOW, state).events;
+    expect(events[0].results.podium.map((p) => p.name)).toEqual(['P2', 'P3', 'P1']);
+    events = goLive(events, 'a', NOW).events;
+    expect(events[0].results).toBeUndefined();
   });
 });
 

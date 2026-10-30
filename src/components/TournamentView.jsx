@@ -15,7 +15,7 @@ import ComingUp from './ComingUp';
  * without any of the controls that change it.
  *
  * `event` (when there is one) supplies the name, status and capacity;
- * `eventBar` and `banner` are shown under the header.
+ * `nav` sits above the header; `eventBar` and `banner` are shown under it.
  */
 export default function TournamentView({
   state,
@@ -24,6 +24,7 @@ export default function TournamentView({
   status = 'live',
   organizer,
   event = null,
+  nav = null,
   eventBar = null,
   banner = null,
 }) {
@@ -52,7 +53,8 @@ export default function TournamentView({
   }
 
   return (
-    <main className="app">
+    <main className="app view-enter">
+      {nav}
       <Header
         playerCount={activePlayers.length}
         capacity={capacity}

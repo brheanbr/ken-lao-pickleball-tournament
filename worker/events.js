@@ -1,4 +1,5 @@
 import { SKILL_LEVELS } from '../src/constants/skillLevels.js';
+import { pointDiff, rankPlayers } from '../src/utils/leaderboard.js';
 
 /**
  * The rules for events: their details, who can see them, starting and ending
@@ -87,20 +88,42 @@ export function goLive(events, id, now) {
 
   const startedAt = event.startedAt ?? new Date(now).toISOString();
   return {
+    // A reopened event's results aren't final any more (undefined isn't stored).
     events: events.map((e) =>
-      e.id === id ? { ...e, status: 'live', startedAt, endedAt: null } : e
+      e.id === id ? { ...e, status: 'live', startedAt, endedAt: null, results: undefined } : e
     ),
   };
 }
 
-export function endEvent(events, id, now) {
+export const PODIUM_SIZE = 3;
+
+/**
+ * The final results shown on a past event's card: the top three players who
+ * played (ranked like the leaderboard), how many took part and how many
+ * matches were played. Stored on the event, so the list of events carries it
+ * without sending every event's game state.
+ */
+export function summarize(state) {
+  const players = Object.values(state?.players ?? {});
+  const podium = rankPlayers(players.filter((p) => p.wins + p.losses > 0))
+    .slice(0, PODIUM_SIZE)
+    .map((p) => ({ name: p.name, wins: p.wins, losses: p.losses, diff: pointDiff(p) }));
+  return {
+    podium,
+    players: players.filter((p) => !p.removed).length,
+    matches: state?.matchHistory?.length ?? 0,
+  };
+}
+
+export function endEvent(events, id, now, state) {
   const event = findEvent(events, id);
   if (!event || event.status !== 'live') return { error: 'Only a live event can be ended.' };
-  return {
-    events: events.map((e) =>
-      e.id === id ? { ...e, status: 'ended', endedAt: new Date(now).toISOString() } : e
-    ),
+  const ended = {
+    status: 'ended',
+    endedAt: new Date(now).toISOString(),
+    results: summarize(state),
   };
+  return { events: events.map((e) => (e.id === id ? { ...e, ...ended } : e)) };
 }
 
 /** Players taking part: everyone not removed (players on hold count). */

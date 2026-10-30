@@ -82,6 +82,8 @@ export function useLiveTournament() {
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [notice, setNotice] = useState(null);
+  // The last event this admin created, so the screen can open it.
+  const [createdId, setCreatedId] = useState(null);
   const [registrations, setRegistrations] = useState(() => readStored(REGISTRATIONS_KEY, {}));
   const socketRef = useRef(null);
   const pinRef = useRef(readPin());
@@ -151,6 +153,7 @@ export function useLiveTournament() {
       created(msg) {
         chosenRef.current = true;
         select(msg.eventId);
+        setCreatedId(msg.eventId);
       },
       registered(msg) {
         setRegistrations((prev) => {
@@ -241,6 +244,7 @@ export function useLiveTournament() {
     state,
     status,
     notice,
+    createdId,
     clearNotice: () => setNotice(null),
     canEdit: isOrganizer && status === 'live' && writable,
     selectEvent: (id) => {

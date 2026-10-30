@@ -120,8 +120,9 @@ describe('events', () => {
     expect(events[0].name).toBe('Renamed');
     events = send({ type: 'startEvent', eventId: 'd' }, { session: ADMIN, events }).events;
     expect(events[0].status).toBe('live');
-    events = send({ type: 'endEvent', eventId: 'd' }, { session: ADMIN, events }).events;
+    events = send({ type: 'endEvent', eventId: 'd' }, { session: ADMIN, events, state: stateWith(4) }).events;
     expect(events[0].status).toBe('ended');
+    expect(events[0].results).toMatchObject({ players: 4, matches: 0, podium: [] });
   });
 
   it('keeps to one live event', () => {
@@ -148,6 +149,7 @@ describe('events', () => {
 
   it('finds which event a message needs', () => {
     expect(targetEventId(JSON.stringify({ type: 'action', eventId: 'e' }))).toBe('e');
+    expect(targetEventId(JSON.stringify({ type: 'endEvent', eventId: 'e' }))).toBe('e');
     expect(targetEventId(JSON.stringify({ type: 'startEvent', eventId: 'e' }))).toBeNull();
     expect(targetEventId('not json')).toBeNull();
   });

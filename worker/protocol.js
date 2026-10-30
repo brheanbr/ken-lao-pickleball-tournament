@@ -41,7 +41,7 @@ export function parseWeights(text) {
 
 // Messages that work on one event's game state, which the Durable Object
 // loads before calling handleMessage.
-const EVENT_MESSAGES = new Set(['subscribe', 'action', 'register', 'unregister']);
+const EVENT_MESSAGES = new Set(['subscribe', 'action', 'register', 'unregister', 'endEvent']);
 
 /** The event whose game state a message needs, if any. */
 export function targetEventId(message) {
@@ -199,7 +199,9 @@ const HANDLERS = {
 
   startEvent: (result, msg, { now }) => changeEvents(result, goLive(result.events, msg.eventId, now)),
   reopenEvent: (result, msg, { now }) => changeEvents(result, goLive(result.events, msg.eventId, now)),
-  endEvent: (result, msg, { now }) => changeEvents(result, endEvent(result.events, msg.eventId, now)),
+  // Ending saves the final results with the event (see summarize).
+  endEvent: (result, msg, { now }) =>
+    changeEvents(result, endEvent(result.events, msg.eventId, now, result.state)),
 };
 
 function applyAction(result, action) {

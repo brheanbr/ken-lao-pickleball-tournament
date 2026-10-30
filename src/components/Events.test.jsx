@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { tournamentReducer, initialState } from '../state/tournamentReducer';
 import EventBar from './EventBar';
+import EventNav from './EventNav';
 import EventForm from './EventForm';
 import RegistrationModal from './RegistrationModal';
 import AddPlayerForm from './AddPlayerForm';
@@ -154,7 +155,7 @@ describe('EventBar', () => {
   ];
 
   it('offers the right admin actions for each status', () => {
-    const props = { events, playerCount: 0, isOrganizer: true, onSelect: () => {} };
+    const props = { events, playerCount: 0, isOrganizer: true };
     const { rerender } = render(<EventBar {...props} currentEvent={events[0]} />);
     expect(screen.getByRole('button', { name: 'Start event' })).toBeTruthy();
     rerender(<EventBar {...props} currentEvent={events[1]} />);
@@ -173,7 +174,7 @@ describe('EventBar', () => {
         currentEvent={events[0]}
         playerCount={0}
         isOrganizer
-        onSelect={() => {}}
+        
         onStart={onStart}
         onEnd={onEnd}
       />
@@ -191,7 +192,7 @@ describe('EventBar', () => {
         currentEvent={events[1]}
         playerCount={4}
         isOrganizer={false}
-        onSelect={() => {}}
+        
         onRegister={() => {}}
       />
     );
@@ -206,7 +207,7 @@ describe('EventBar', () => {
         currentEvent={events[1]}
         playerCount={2}
         isOrganizer={false}
-        onSelect={() => {}}
+        
         onRegister={() => {}}
       />
     );
@@ -214,7 +215,17 @@ describe('EventBar', () => {
     for (const name of [/New event/, /Edit details/, /End event/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    expect(screen.queryByRole('option', { name: /Next week/ })).toBeNull();
+  });
+});
+
+describe('EventNav', () => {
+  it('goes back to all events', async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    render(<EventNav event={EVENT} onBack={onBack} />);
+    expect(screen.getByText('Friday Open Play')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'All events' }));
+    expect(onBack).toHaveBeenCalled();
   });
 });
 

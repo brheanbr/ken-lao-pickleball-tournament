@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
-import { migrateLegacy, visibleEvents } from './events.js';
+import { migrateLegacy, summarize, visibleEvents } from './events.js';
 import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
 
 const VIEWER = { isOrganizer: false, eventId: null };
@@ -26,7 +26,22 @@ export class TournamentRoom extends DurableObject {
     this.states = new Map();
     ctx.blockConcurrencyWhile(async () => {
       this.events = (await ctx.storage.get('events')) ?? (await this.migrate());
+      await this.addMissingResults();
     });
+  }
+
+  // Events that ended before results were saved with them get theirs now.
+  async addMissingResults() {
+    const missing = this.events.filter((e) => e.status === 'ended' && !e.results);
+    if (!missing.length) return;
+    const results = new Map();
+    for (const event of missing) {
+      results.set(event.id, summarize(await this.ctx.storage.get(`event:${event.id}`)));
+    }
+    this.events = this.events.map((e) =>
+      results.has(e.id) ? { ...e, results: results.get(e.id) } : e
+    );
+    await this.ctx.storage.put('events', this.events);
   }
 
   // Before events existed there was one event under `state`; it becomes a

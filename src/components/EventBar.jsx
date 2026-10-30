@@ -5,17 +5,9 @@ import EventForm from './EventForm';
 
 const STATUS_LABELS = { draft: 'Draft', live: 'Live', ended: 'Ended' };
 
-const GROUPS = [
-  { status: 'live', label: 'Live now' },
-  { status: 'draft', label: 'Drafts (admins only)' },
-  { status: 'ended', label: 'Past events' },
-];
-
-const newestFirst = (a, b) => b.startsAt.localeCompare(a.startsAt);
-
 /**
- * Picks which event to watch and shows its details. Admins also create,
- * edit, start, end and reopen events here; visitors can open registration.
+ * The open event's details. Admins also edit,
+ * start, end and reopen it here; visitors can open registration.
  */
 export default function EventBar({
   events,
@@ -23,15 +15,13 @@ export default function EventBar({
   playerCount,
   inPlayCount = 0,
   isOrganizer,
-  onSelect,
-  onCreate,
   onUpdate,
   onStart,
   onEnd,
   onReopen,
   onRegister,
 }) {
-  const [dialog, setDialog] = useState(null); // new | edit | start | end | reopen
+  const [dialog, setDialog] = useState(null); // edit | start | end | reopen
   const close = () => setDialog(null);
   const isFull = currentEvent && playerCount >= currentEvent.capacity;
   const liveEvent = events.find((e) => e.status === 'live');
@@ -39,35 +29,6 @@ export default function EventBar({
 
   return (
     <section className="event-bar" aria-label="Event">
-      <div className="event-bar-row">
-        <select
-          className="event-select"
-          aria-label="Choose an event"
-          value={currentEvent?.id ?? ''}
-          onChange={(e) => onSelect(e.target.value)}
-        >
-          {!currentEvent && <option value="">{events.length ? 'Choose an event…' : 'No events yet'}</option>}
-          {GROUPS.map(({ status, label }) => {
-            const group = events.filter((e) => e.status === status).sort(newestFirst);
-            return group.length ? (
-              <optgroup key={status} label={label}>
-                {group.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name} · {formatEventDate(e.startsAt)}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null;
-          })}
-        </select>
-
-        {isOrganizer && (
-          <button className="ghost small" onClick={() => setDialog('new')}>
-            + New event
-          </button>
-        )}
-      </div>
-
       {currentEvent && (
         <div className="event-details">
           <span className={`event-status event-status-${currentEvent.status}`}>
@@ -113,12 +74,11 @@ export default function EventBar({
         </div>
       )}
 
-      {(dialog === 'new' || dialog === 'edit') && (
+      {dialog === 'edit' && (
         <EventForm
-          event={dialog === 'edit' ? currentEvent : null}
+          event={currentEvent}
           onSave={(details) => {
-            if (dialog === 'new') onCreate(details);
-            else onUpdate(currentEvent.id, details);
+            onUpdate(currentEvent.id, details);
             close();
           }}
           onCancel={close}

@@ -4,6 +4,8 @@ import { isPlaying } from './state/tournamentReducer';
 import TournamentView from './components/TournamentView';
 import Header from './components/Header';
 import EventBar from './components/EventBar';
+import Landing from './components/Landing';
+import EventNav from './components/EventNav';
 import RegistrationModal from './components/RegistrationModal';
 
 const PROMPTED_KEY = 'skibidinks-register-prompted';
@@ -27,6 +29,14 @@ function markPrompted(eventId) {
   }
 }
 
+// The landing page is `#/`; an event's screen is `#/event/<id>`, so Back
+// returns to the landing and an event's link can be shared.
+const EVENT_ROUTE = /^#\/event\/(.+)$/;
+const routedEventId = () => decodeURIComponent(window.location.hash.match(EVENT_ROUTE)?.[1] ?? '') || null;
+const goTo = (eventId) => {
+  window.location.hash = eventId ? `#/event/${encodeURIComponent(eventId)}` : '#/';
+};
+
 const activePlayers = (state) => Object.values(state.players).filter((p) => !p.removed);
 
 const BANNERS = {
@@ -39,24 +49,60 @@ export default function App() {
   const { events, currentEvent, state, status, organizer, notice } = live;
   const { isOrganizer, authPending } = organizer;
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [routeId, setRouteId] = useState(routedEventId);
 
+  // Updates the screen straight away too, so what's done alongside (opening
+  // registration) doesn't wait for the hashchange.
+  const open = (eventId) => {
+    goTo(eventId);
+    setRouteId(eventId);
+  };
+
+  useEffect(() => {
+    const onHashChange = () => setRouteId(routedEventId());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const liveEvent = events?.find((e) => e.status === 'live');
+  const routed = routeId && events?.find((e) => e.id === routeId);
   const isLive = currentEvent?.status === 'live';
   const players = state ? activePlayers(state) : [];
   const hasSlots = currentEvent && players.length < currentEvent.capacity;
+  // An event's screen shows once it's the one being watched.
+  const showEvent = Boolean(routed) && currentEvent?.id === routeId;
+
+  // Watch the event in the address; on the landing, watch the live event so
+  // its card can show who has signed up.
+  useEffect(() => {
+    if (routed) live.selectEvent(routed.id);
+    else if (!routeId && liveEvent) live.selectEvent(liveEvent.id);
+  }, [routed?.id, routeId, liveEvent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An event that can't be seen (or no longer exists) leads back to the landing,
+  // once a remembered admin sign-in has had its chance to show drafts.
+  useEffect(() => {
+    if (routeId && events && !routed && !authPending) goTo(null);
+  }, [routeId, events, Boolean(routed), authPending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A newly created event opens straight away.
+  useEffect(() => {
+    if (live.createdId) goTo(live.createdId);
+  }, [live.createdId]);
 
   // Visitors opening a live event with open slots get the registration popup
   // once; admins add players directly instead.
   useEffect(() => {
-    if (!isLive || !state || isOrganizer || authPending || live.myRegistration || !hasSlots) return;
-    if (wasPrompted(currentEvent.id)) return;
+    if (!showEvent || !isLive || !state || isOrganizer || authPending) return;
+    if (live.myRegistration || !hasSlots || wasPrompted(currentEvent.id)) return;
     markPrompted(currentEvent.id);
     setRegisterOpen(true);
-  }, [currentEvent?.id, isLive, Boolean(state), isOrganizer, authPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showEvent, currentEvent?.id, isLive, Boolean(state), isOrganizer, authPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Registration closes with the event.
+  // Registration closes with the event, or on leaving it.
   useEffect(() => {
-    if (!isLive) setRegisterOpen(false);
-  }, [isLive, currentEvent?.id]);
+    if (!isLive || !showEvent) setRegisterOpen(false);
+  }, [isLive, showEvent, currentEvent?.id]);
 
   if (!events) {
     return (
@@ -68,23 +114,6 @@ export default function App() {
     );
   }
 
-  const eventBar = (
-    <EventBar
-      events={events}
-      currentEvent={currentEvent}
-      playerCount={players.length}
-      inPlayCount={state ? state.courts.filter(isPlaying).length : 0}
-      isOrganizer={isOrganizer}
-      onSelect={live.selectEvent}
-      onCreate={live.createEvent}
-      onUpdate={live.updateEvent}
-      onStart={live.startEvent}
-      onEnd={live.endEvent}
-      onReopen={live.reopenEvent}
-      onRegister={!isOrganizer ? () => setRegisterOpen(true) : null}
-    />
-  );
-
   const noticeBar = notice && !registerOpen && (
     <div className="notice" role="alert">
       <span>{notice}</span>
@@ -94,34 +123,68 @@ export default function App() {
     </div>
   );
 
-  // No event to show: nothing live for visitors, or nothing created yet.
-  if (!currentEvent || !state) {
-    const hasPast = events.some((e) => e.status === 'ended');
+  const registration = registerOpen && state && (
+    <RegistrationModal
+      event={currentEvent}
+      players={players}
+      onCourtIds={new Set(state.courts.flatMap((c) => c.playerIds ?? []))}
+      myRegistration={live.myRegistration}
+      isOrganizer={isOrganizer}
+      notice={notice}
+      onRegister={live.register}
+      onUnregister={live.unregister}
+      onClose={() => setRegisterOpen(false)}
+    />
+  );
+
+  if (!routed) {
     return (
-      <main className="app">
-        <Header status={status} eventStatus={currentEvent?.status ?? 'none'} organizer={organizer} />
+      <Landing
+        events={events}
+        liveState={isLive ? state : null}
+        status={status}
+        organizer={organizer}
+        notice={noticeBar}
+        onOpen={open}
+        onRegister={
+          !isOrganizer
+            ? (id) => {
+                open(id);
+                setRegisterOpen(true);
+              }
+            : null
+        }
+        onCreate={live.createEvent}
+      />
+    );
+  }
+
+  const eventBar = (
+    <EventBar
+      events={events}
+      currentEvent={routed}
+      playerCount={players.length}
+      inPlayCount={state ? state.courts.filter(isPlaying).length : 0}
+      isOrganizer={isOrganizer}
+      onUpdate={live.updateEvent}
+      onStart={live.startEvent}
+      onEnd={live.endEvent}
+      onReopen={live.reopenEvent}
+      onRegister={!isOrganizer ? () => setRegisterOpen(true) : null}
+    />
+  );
+
+  const nav = <EventNav event={routed} onBack={() => open(null)} />;
+
+  if (!showEvent || !state) {
+    return (
+      <main className="app view-enter">
+        {nav}
+        <Header status={status} eventStatus={routed.status} organizer={organizer} eventName={routed.name} />
         {eventBar}
         {noticeBar}
         <section className="panel empty-state">
-          {currentEvent ? (
-            <p className="empty">Loading {currentEvent.name}…</p>
-          ) : isOrganizer ? (
-            <>
-              <h2>No event open</h2>
-              <p className="empty">
-                Create a new event to get started, or pick one from the menu above.
-              </p>
-            </>
-          ) : (
-            <>
-              <h2>No event is live right now</h2>
-              <p className="empty">
-                {hasPast
-                  ? 'Check back soon. Results from past events are in the menu above.'
-                  : 'Check back soon.'}
-              </p>
-            </>
-          )}
+          <p className="empty">Loading {routed.name}…</p>
         </section>
       </main>
     );
@@ -136,6 +199,7 @@ export default function App() {
         status={status}
         organizer={organizer}
         event={currentEvent}
+        nav={nav}
         eventBar={eventBar}
         banner={
           <>
@@ -148,19 +212,7 @@ export default function App() {
           </>
         }
       />
-      {registerOpen && (
-        <RegistrationModal
-          event={currentEvent}
-          players={players}
-          onCourtIds={new Set(state.courts.flatMap((c) => c.playerIds ?? []))}
-          myRegistration={live.myRegistration}
-          isOrganizer={isOrganizer}
-          notice={notice}
-          onRegister={live.register}
-          onUnregister={live.unregister}
-          onClose={() => setRegisterOpen(false)}
-        />
-      )}
+      {registration}
     </>
   );
 }

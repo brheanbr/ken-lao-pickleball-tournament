@@ -27,6 +27,12 @@ npm run build   # production build
 The app runs any number of events, one live at a time. Each event has its own players,
 courts, leaderboard and match history.
 
+- **Landing page:** everyone starts here. The live event is featured at the top (with
+  **Watch live** and **Register**), and **Past events** are cards showing each event's top
+  three players. Tap a card to open the event's full screen; **← All events** (or the
+  browser's Back) returns. Each event has its own link (`#/event/<id>`). Admins also see
+  drafts and **+ New event** here.
+
 - **Create:** as admin, press **+ New event** and enter the name, location, date and time,
   and capacity (the most players who can take part). It starts as a **draft** that only
   admins can see, with no courts: add them with **+ Add Court** and set up players privately.
@@ -43,9 +49,9 @@ courts, leaderboard and match history.
   that, only the admin can remove them.
 - **Capacity:** once an event is full, registration and Add Player close. Removed players
   free a spot; players on hold still count.
-- **End:** **End event** moves it to **Past events** in the event menu, where everyone can
-  still see the results; nothing can be changed. **Reopen** brings it back if it was ended
-  by mistake.
+- **End:** **End event** moves it to **Past events** on the landing page, where everyone can
+  still see the results; nothing can be changed. Its top three are saved with it for the
+  card. **Reopen** brings it back if it was ended by mistake.
 - **Edit details** works at any stage.
 
 The event that existed before this feature appears under Past events as "Open Play".
@@ -138,6 +144,7 @@ src/
   utils/leaderboard.js           Ranking and stats helpers (tested)
   state/tournamentReducer.js     All state changes, including auto-queueing (tested)
   state/useLiveTournament.js     Live connection to the server, organizer sign-in
+  components/Landing.jsx         The landing page: live event and past-event podiums (tested)
   components/TournamentView.jsx  The event screen; read-only for viewers (tested)
   components/                    Other UI components
   App.jsx                        Connects the live event to the view
