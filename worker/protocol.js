@@ -10,16 +10,22 @@ import {
   registeredSkill,
   canUnregister,
   activePlayers,
+  backToRegistration,
   canView,
   closeRegistration,
   createEvent,
+  EDIT_ACTIONS,
   endEvent,
   findEvent,
+  finishEditing,
   fullMessage,
   goLive,
+  isEditing,
   isFull,
   isWritable,
   openRegistration,
+  reopenForEdits,
+  summarize,
   takesRegistrations,
   updateEvent,
   validateDetails,
@@ -53,7 +59,16 @@ export function parseWeights(text) {
 
 // Messages that work on one event's game state, which the Durable Object
 // loads before calling handleMessage.
-const EVENT_MESSAGES = new Set(['subscribe', 'action', 'register', 'addPlayer', 'unregister', 'endEvent']);
+const EVENT_MESSAGES = new Set([
+  'subscribe',
+  'action',
+  'register',
+  'addPlayer',
+  'unregister',
+  'endEvent',
+  'backToRegistration',
+  'finishEditing',
+]);
 
 /** The event whose game state a message needs, if any. */
 export function targetEventId(message) {
@@ -120,16 +135,22 @@ export function handleMessage(input) {
   return countEventStats(handler(result, msg, input));
 }
 
-/** Keeps the changed event's `signups` and `courts` in step with its state. */
+/**
+ * Keeps the changed event's `signups` and `courts` in step with its state,
+ * and, for an ended event reopened for edits, its podium (`results`).
+ */
 function countEventStats(result) {
   if (!result.broadcastState || !result.eventId) return result;
   const event = findEvent(result.events, result.eventId);
+  if (!event) return result;
   const signups = activePlayers(result.state).length;
   const courts = result.state.courts.length;
-  if (!event || (event.signups === signups && event.courts === courts)) return result;
+  const results = isEditing(event) ? { results: summarize(result.state) } : {};
+  const unchanged = event.signups === signups && event.courts === courts && !results.results;
+  if (unchanged) return result;
   return {
     ...result,
-    events: result.events.map((e) => (e.id === event.id ? { ...e, signups, courts } : e)),
+    events: result.events.map((e) => (e.id === event.id ? { ...e, signups, courts, ...results } : e)),
     broadcastEvents: true,
   };
 }
@@ -140,6 +161,8 @@ const ADMIN_ONLY = new Set([
   'updateEvent',
   'openRegistration',
   'closeRegistration',
+  'backToRegistration',
+  'finishEditing',
   'startEvent',
   'endEvent',
   'reopenEvent',
@@ -182,6 +205,9 @@ const HANDLERS = {
       return reply(result, error('This event has ended, so it can no longer be changed.'));
     }
     if (typeof msg.action?.type !== 'string') return reply(result, error('Missing action.'));
+    if (isEditing(event) && !EDIT_ACTIONS.includes(msg.action.type)) {
+      return reply(result, error('This event has ended: only results and levels can be corrected.'));
+    }
     if (msg.action.type === 'ADD_PLAYER' && isFull(result.state, event.capacity)) {
       return reply(result, error(fullMessage(result.state, event.capacity)));
     }
@@ -224,7 +250,8 @@ const HANDLERS = {
     const isOwner = typeof msg.claim === 'string' && result.claims[claimKey] === msg.claim;
     const event = findEvent(result.events, msg.eventId);
     const allowed =
-      takesRegistrations(event) || (result.session.isOrganizer && event?.status === 'draft');
+      takesRegistrations(event) ||
+      (result.session.isOrganizer && (event?.status === 'draft' || isEditing(event)));
     if (!allowed || !result.state) {
       return reply(result, error('Registrations can only be changed while registration is open.'));
     }
@@ -269,7 +296,21 @@ const HANDLERS = {
     changeEvents(result, openRegistration(result.events, msg.eventId, now)),
   closeRegistration: (result, msg) => changeEvents(result, closeRegistration(result.events, msg.eventId)),
   startEvent: (result, msg, { now }) => changeEvents(result, goLive(result.events, msg.eventId, now)),
-  reopenEvent: (result, msg, { now }) => changeEvents(result, goLive(result.events, msg.eventId, now)),
+  // Reopening an ended event only unlocks it for corrections; it stays ended.
+  reopenEvent: (result, msg) => changeEvents(result, reopenForEdits(result.events, msg.eventId)),
+  finishEditing: (result, msg) =>
+    changeEvents(result, finishEditing(result.events, msg.eventId, result.state)),
+  // Matches on court are called off and courts wait for Start matches again;
+  // results so far are kept.
+  backToRegistration: (result, msg) => {
+    const back = changeEvents(result, backToRegistration(result.events, msg.eventId));
+    if (back.events === result.events || !result.state) return back;
+    return {
+      ...back,
+      state: { ...cancelMatches(result.state), playStarted: false },
+      broadcastState: true,
+    };
+  },
   // Ending saves the final results with the event (see summarize).
   // Matches still on court are called off (see cancelMatches).
   endEvent: (result, msg, { now }) => {

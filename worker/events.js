@@ -67,8 +67,18 @@ export function visibleEvents(events, isOrganizer) {
 export const canView = (event, isOrganizer) =>
   Boolean(event) && (isOrganizer || event.status !== 'draft');
 
-/** Ended events are read-only. */
-export const isWritable = (event) => ['draft', 'open', 'live'].includes(event?.status);
+/**
+ * Ended events are read-only, except while an admin has reopened one for
+ * edits (`editing`), when only corrections are allowed (see EDIT_ACTIONS).
+ */
+export const isWritable = (event) =>
+  ['draft', 'open', 'live'].includes(event?.status) || isEditing(event);
+
+/** An ended event reopened for corrections: it stays ended and never goes live. */
+export const isEditing = (event) => event?.status === 'ended' && Boolean(event.editing);
+
+/** The changes allowed on an event reopened for edits. */
+export const EDIT_ACTIONS = ['EDIT_RESULT', 'SET_SKILL'];
 
 /** Visitors can sign up while an event is open for registration or live. */
 export const takesRegistrations = (event) => event?.status === 'open' || event?.status === 'live';
@@ -110,21 +120,51 @@ export function closeRegistration(events, id) {
 }
 
 /**
- * Starts a draft or an event open for registration, or reopens an ended
- * event. Only one event can be live, so another live event must be ended first.
+ * Starts a draft or an event open for registration. Only one event can be
+ * live, so another live event must be ended first. Ended events never go live
+ * again; they can be reopened for edits instead.
  */
 export function goLive(events, id, now) {
   const event = findEvent(events, id);
   if (!event) return { error: "That event doesn't exist." };
   if (event.status === 'live') return { events };
+  if (event.status === 'ended') return { error: 'An ended event can’t go live again.' };
   const live = events.find((e) => e.status === 'live');
   if (live) return { error: `End “${live.name}” first: only one event can be live.` };
 
   const startedAt = event.startedAt ?? new Date(now).toISOString();
   return {
-    // A reopened event's results aren't final any more (undefined isn't stored).
+    events: events.map((e) => (e.id === id ? { ...e, status: 'live', startedAt, endedAt: null } : e)),
+  };
+}
+
+/**
+ * Takes a live event back to open for registration, e.g. after starting it by
+ * mistake. Results so far are kept; the protocol calls off matches on court.
+ */
+export function backToRegistration(events, id) {
+  const event = findEvent(events, id);
+  if (event?.status !== 'live') return { error: 'Only a live event can go back to registration.' };
+  return {
+    events: events.map((e) => (e.id === id ? { ...e, status: 'open', startedAt: null } : e)),
+  };
+}
+
+/** Unlocks an ended event for corrections; it stays ended and never goes live. */
+export function reopenForEdits(events, id) {
+  const event = findEvent(events, id);
+  if (event?.status !== 'ended') return { error: 'Only an ended event can be reopened for edits.' };
+  if (event.editing) return { events };
+  return { events: events.map((e) => (e.id === id ? { ...e, editing: true } : e)) };
+}
+
+/** Locks an event reopened for edits again, saving its final results. */
+export function finishEditing(events, id, state) {
+  const event = findEvent(events, id);
+  if (!isEditing(event)) return { error: 'That event isn’t open for edits.' };
+  return {
     events: events.map((e) =>
-      e.id === id ? { ...e, status: 'live', startedAt, endedAt: null, results: undefined } : e
+      e.id === id ? { ...e, editing: false, results: summarize(state) } : e
     ),
   };
 }

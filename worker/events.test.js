@@ -6,7 +6,11 @@ import {
   createEvent,
   endEvent,
   closeRegistration,
+  backToRegistration,
+  finishEditing,
   goLive,
+  isWritable,
+  reopenForEdits,
   openRegistration,
   takesRegistrations,
   isFull,
@@ -89,14 +93,39 @@ describe('event lifecycle', () => {
     expect(visibleEvents(events, false)).toHaveLength(1);
   });
 
-  it('allows only one live event at a time, including when reopening', () => {
+  it('allows only one live event at a time, and never makes an ended one live again', () => {
     let events = create(create([], 'a'), 'b');
     events = goLive(events, 'a', NOW).events;
     expect(goLive(events, 'b', NOW).error).toMatch(/End “Friday Open Play” first/);
 
     events = endEvent(events, 'a', NOW).events;
+    expect(goLive(events, 'a', NOW).error).toMatch(/can’t go live again/);
     events = goLive(events, 'b', NOW).events;
-    expect(goLive(events, 'a', NOW).error).toMatch(/first/); // reopen blocked while b is live
+    expect(events[1].status).toBe('live');
+  });
+
+  it('takes a live event back to registration, freeing the live slot', () => {
+    let events = goLive(create(create([], 'a'), 'b'), 'a', NOW).events;
+    events = backToRegistration(events, 'a').events;
+    expect(events[0]).toMatchObject({ status: 'open', startedAt: null });
+    expect(backToRegistration(events, 'a').error).toMatch(/Only a live event/);
+    expect(goLive(events, 'b', NOW).events[1].status).toBe('live');
+  });
+
+  it('reopens an ended event for edits without making it live, and locks it again', () => {
+    let events = endEvent(goLive(create([], 'a'), 'a', NOW).events, 'a', NOW).events;
+    expect(isWritable(events[0])).toBe(false);
+    events = reopenForEdits(events, 'a').events;
+    expect(events[0]).toMatchObject({ status: 'ended', editing: true });
+    expect(isWritable(events[0])).toBe(true);
+    expect(visibleEvents(events, false)).toHaveLength(1);
+
+    events = finishEditing(events, 'a', initialState).events;
+    expect(events[0]).toMatchObject({ status: 'ended', editing: false });
+    expect(events[0].results).toMatchObject({ podium: [] });
+    expect(isWritable(events[0])).toBe(false);
+    expect(finishEditing(events, 'a', initialState).error).toBeTruthy();
+    expect(reopenForEdits(create([], 'b'), 'b').error).toMatch(/Only an ended event/);
   });
 
   it('opens a draft for registration, visible to everyone, and closes it again', () => {
@@ -163,12 +192,10 @@ describe('results', () => {
     expect(summarize(undefined)).toEqual({ podium: [], players: 0, matches: 0 });
   });
 
-  it('are saved when an event ends and cleared when it reopens', () => {
+  it('are saved when an event ends', () => {
     let events = goLive(createEvent([], DETAILS, { id: 'a', now: NOW }).events, 'a', NOW).events;
     events = endEvent(events, 'a', NOW, state).events;
     expect(events[0].results.podium.map((p) => p.name)).toEqual(['P2', 'P3', 'P1']);
-    events = goLive(events, 'a', NOW).events;
-    expect(events[0].results).toBeUndefined();
   });
 });
 

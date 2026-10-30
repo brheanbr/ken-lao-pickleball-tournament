@@ -73,6 +73,8 @@ const BANNERS = {
   draft: 'Draft: only admins can see this event. Open registration to let people sign up, or press Start event to go live.',
   open: 'Open for registration: everyone can see this event and sign up. Press Start event when it’s time to play.',
   ended: 'This event has ended. Results are final.',
+  editing:
+    'Reopened for edits: correct results and levels. It stays under Past events and won’t go live. Press Done editing when finished.',
 };
 
 export default function App() {
@@ -252,6 +254,8 @@ export default function App() {
       onStart={live.startEvent}
       onEnd={live.endEvent}
       onReopen={live.reopenEvent}
+      onFinishEditing={live.finishEditing}
+      onBackToRegistration={live.backToRegistration}
       onRegister={!isOrganizer ? () => setRegisterOpen(true) : null}
       onManageRegistrations={isOrganizer ? () => setRegisterOpen(true) : null}
     />
@@ -305,11 +309,14 @@ export default function App() {
         eventBar={eventBar}
         banner={
           <>
-            {BANNERS[currentEvent.status] && (
-              <p className={`event-banner event-banner-${currentEvent.status}`}>
-                {BANNERS[currentEvent.status]}
-              </p>
-            )}
+            {(() => {
+              const kind = currentEvent.editing ? 'editing' : currentEvent.status;
+              return (
+                BANNERS[kind] && (
+                  <p className={`event-banner event-banner-${kind}`}>{BANNERS[kind]}</p>
+                )
+              );
+            })()}
             {currentEvent.status === 'open' && <EventInfo event={currentEvent} />}
             {noticeBar}
           </>

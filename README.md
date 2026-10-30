@@ -51,6 +51,10 @@ courts, leaderboard and match history.
   registration); everyone can then watch it live. The
   date is for information: starting early just asks you to confirm. Only one event can be
   live, so starting another offers to end the current one.
+- **Back to registration:** started by mistake? **Back to registration** returns a live
+  event to Open for registration. Matches in play are called off (no result; their players
+  go back to the front of Up Next), courts wait for **Start matches** again, and results
+  recorded so far are kept. People can keep signing up.
 - **Start matches:** a new event's courts stay empty until the admin presses **Start
   matches** in the Courts panel, so everyone can register (and sign-ups can still be
   deleted) first. From then on, courts fill automatically from Up Next.
@@ -78,8 +82,19 @@ courts, leaderboard and match history.
 - **End:** **End event** moves it to **Past events** on the landing page, where everyone can
   still see the results; nothing can be changed. Matches still on court are cancelled (no
   result is recorded; their players go back to Up Next), and the Courts panel is grayed
-  out and marked **Closed**. Its top three are saved with it for the
-  card. **Reopen** brings it back if it was ended by mistake.
+  out and marked **Closed**. Its top three are saved with it for the card. An ended event
+  never goes live again.
+- **Past event results:** opening an ended event leads with its results: a confetti
+  burst, the top three on a podium (the champion crowned, with a glowing gold ring and
+  medals), then 4th–10th highlighted as the **Top 10**, and everyone below in a scrollable
+  **Everyone else** list, each with their record, win rate and points. Past event cards'
+  **Match Results** button opens it. Players who
+  didn't play are listed underneath. Courts, Up Next, On Hold and Match History are folded
+  into **Match details** below (open while the event is reopened for edits).
+- **Reopen for edits:** on an ended event, **Reopen for edits** lets admins correct it while
+  it stays under Past events: fix match results (✎ in Match History), change players'
+  levels, and delete registrations. Nothing else can change (no matches, players or
+  courts). The top three on its card update as you go. **Done editing** locks it again.
 - **Edit details** works at any stage.
 
 The event that existed before this feature appears under Past events as "Open Play".

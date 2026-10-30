@@ -389,5 +389,91 @@ describe('TournamentView', () => {
     expect(within(courts).queryByText('P1 & P2')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Coming up' })).toBeNull();
   });
+
+  it('lets admins only correct results and levels on an ended event reopened for edits', () => {
+    let state = initialState;
+    for (const id of ['1', '2', '3', '4', '5']) {
+      state = tournamentReducer(state, { type: 'ADD_PLAYER', player: { id, name: `P${id}`, skill: 'Beginner' } });
+    }
+    state = tournamentReducer(state, { type: 'START_MATCH', courtId: 1, startedAt: 'a' });
+    state = tournamentReducer(state, { type: 'FINISH_MATCH', courtId: 1, scores: [11, 3], finishedAt: '2026-10-30T10:00:00Z' });
+    const event = { id: 'e', name: 'Done', status: 'ended', editing: true, capacity: 8 };
+    render(<TournamentView state={state} dispatch={() => {}} canEdit event={event} />);
+
+    expect(screen.getByRole('button', { name: 'Edit the result of match 1' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Change P\d's level/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText('Player name')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hold|Remove/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reset Event' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '+ Add Court' })).toBeNull();
+  });
+
+  describe('an ended event', () => {
+    const record = (id, wins, losses, pointsFor, pointsAgainst, extra = {}) => ({
+      id, name: `P${id}`, skill: 'Beginner', wins, losses, pointsFor, pointsAgainst, gamesOffset: 0, ...extra,
+    });
+    const state = {
+      ...initialState,
+      players: {
+        1: record('1', 2, 1, 30, 20),
+        2: record('2', 3, 0, 33, 10),
+        3: record('3', 1, 2, 20, 30, { memberType: 'guest' }),
+        4: record('4', 2, 1, 31, 25),
+        5: record('5', 0, 3, 12, 33, { removed: true }),
+        6: record('6', 0, 0, 0, 0),
+      },
+      matchHistory: [{ id: 1, courtId: 1, teams: [['P1', 'P2'], ['P3', 'P4']], playerIds: ['1', '2', '3', '4'], scores: [11, 3], finishedAt: '2026-10-30T10:00:00Z' }],
+    };
+    const event = { id: 'e', name: 'Year End', startsAt: '2026-10-31T18:00', status: 'ended', capacity: 8 };
+
+    it('puts the podium and rankings first, with the match details folded below', () => {
+      render(<TournamentView state={state} dispatch={() => {}} canEdit={false} event={event} />);
+      const results = screen.getByRole('region', { name: 'Final results' });
+      expect(within(results).getByText('5 players · 1 match', { exact: false })).toBeTruthy();
+
+      const podium = within(results).getByRole('list', { name: 'Top three' });
+      // Shown 2nd, 1st, 3rd: P1 edges P4 on points.
+      expect(within(podium).getAllByRole('listitem').map((li) => li.textContent.match(/(\d\w\w): (P\d)/).slice(1).join(' '))).toEqual([
+        '2nd P1',
+        '1st P2',
+        '3rd P4',
+      ]);
+      expect(within(podium).getByText('Champion')).toBeTruthy();
+
+      // Rank, initials, then the name and its tags.
+      expect(results.textContent).toMatch(/4P\s*P3\s*Guest/);
+      expect(results.textContent).toMatch(/5P\s*P5\s*Out/);
+      expect(results.textContent).toContain("Didn't play: P6");
+
+      expect(screen.queryByRole('heading', { name: 'Leaderboard' })).toBeNull();
+      const details = document.querySelector('details.match-details');
+      expect(details.open).toBe(false);
+      expect(within(details).getByText('Match details')).toBeTruthy();
+    });
+
+    it('opens the match details while reopened for edits, with the result editor', () => {
+      render(<TournamentView state={state} dispatch={() => {}} canEdit event={{ ...event, editing: true }} />);
+      expect(document.querySelector('details.match-details').open).toBe(true);
+      expect(screen.getByRole('button', { name: 'Edit the result of match 1' })).toBeTruthy();
+    });
+
+    it('says when nobody played', () => {
+      render(<TournamentView state={initialState} dispatch={() => {}} canEdit={false} event={event} />);
+      expect(screen.getByText('No matches were played.')).toBeTruthy();
+    });
+
+    it('highlights the top 10 and puts everyone below in a scrollable list', () => {
+      const players = {};
+      for (let i = 1; i <= 13; i++) {
+        players[i] = record(String(i), 20 - i, i, 200 - i, 100 + i);
+      }
+      render(<TournamentView state={{ ...initialState, players }} dispatch={() => {}} canEdit={false} event={event} />);
+      const top = screen.getByRole('list', { name: '4th to 10th' });
+      expect(within(top).getAllByRole('listitem')).toHaveLength(7);
+      const others = screen.getByRole('list', { name: '11th and below' });
+      expect(others.className).toContain('ranking-scroll');
+      expect(within(others).getAllByRole('listitem').map((li) => li.textContent.slice(0, 2))).toEqual(['11', '12', '13']);
+    });
+  });
 });
 

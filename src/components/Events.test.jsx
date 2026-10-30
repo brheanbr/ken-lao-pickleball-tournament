@@ -331,8 +331,38 @@ describe('EventBar', () => {
     expect(screen.getByRole('button', { name: 'Start event' })).toBeTruthy();
     rerender(<EventBar {...props} currentEvent={events[1]} />);
     expect(screen.getByRole('button', { name: 'End event' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to registration' })).toBeTruthy();
     rerender(<EventBar {...props} currentEvent={events[2]} />);
-    expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reopen for edits' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start event' })).toBeNull();
+    rerender(<EventBar {...props} currentEvent={{ ...events[2], editing: true }} />);
+    expect(screen.getByText('Editing')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Done editing' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reopen for edits' })).toBeNull();
+  });
+
+  it('takes a live event back to registration, and reopens an ended one for edits', async () => {
+    const user = userEvent.setup();
+    const onBackToRegistration = vi.fn();
+    const onReopen = vi.fn();
+    const onFinishEditing = vi.fn();
+    const props = { events, playerCount: 4, inPlayCount: 1, isOrganizer: true, onBackToRegistration, onReopen, onFinishEditing };
+    const { rerender } = render(<EventBar {...props} currentEvent={events[1]} />);
+    await user.click(screen.getByRole('button', { name: 'Back to registration' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('1 match is in play');
+    await user.click(within(dialog).getByRole('button', { name: 'Back to registration' }));
+    expect(onBackToRegistration).toHaveBeenCalledWith('live');
+
+    rerender(<EventBar {...props} currentEvent={events[2]} />);
+    await user.click(screen.getByRole('button', { name: 'Reopen for edits' }));
+    expect(screen.getByRole('dialog').textContent).toMatch(/won.t go live/);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reopen for edits' }));
+    expect(onReopen).toHaveBeenCalledWith('past');
+
+    rerender(<EventBar {...props} currentEvent={{ ...events[2], editing: true }} />);
+    await user.click(screen.getByRole('button', { name: 'Done editing' }));
+    expect(onFinishEditing).toHaveBeenCalledWith('past');
   });
 
   it('opens a draft for registration, and closes it again', async () => {

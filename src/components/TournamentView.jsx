@@ -9,6 +9,7 @@ import MatchHistory from './MatchHistory';
 import OnHoldList from './OnHoldList';
 import StartMatches from './StartMatches';
 import ComingUp from './ComingUp';
+import ResultsShowcase from './ResultsShowcase';
 
 /**
  * The whole event screen. Viewers (canEdit false) see the same event live,
@@ -45,6 +46,9 @@ export default function TournamentView({
   );
   const capacity = event?.capacity;
   const ended = event?.status === 'ended';
+  // An ended event reopened for edits only takes corrections (results and
+  // levels); everything that runs play stays off.
+  const canPlay = canEdit && !ended;
   const full =
     capacity && activePlayers.length >= capacity
       ? `Event is full (${activePlayers.length}/${capacity}).`
@@ -72,13 +76,13 @@ export default function TournamentView({
         eventStatus={event?.status}
         eventName={event?.name}
         organizer={organizer}
-        onReset={canEdit ? handleReset : null}
+        onReset={canPlay ? handleReset : null}
       />
 
       {eventBar}
       {banner}
 
-      {canEdit && (
+      {canPlay && (
         <section className="panel">
           <h2>Add Player</h2>
           <AddPlayerForm
@@ -94,138 +98,166 @@ export default function TournamentView({
         </section>
       )}
 
-      <div className="layout">
-        <section className={ended ? 'panel panel-closed' : 'panel'}>
-          <div className="panel-head">
-            <h2>Courts</h2>
-            {ended ? (
-              <span className="closed-chip">Closed</span>
-            ) : canEdit ? (
-              <label className="auto-start" title="Start each court's next match as soon as its result is recorded">
-                <span>Auto-start</span>
-                <span className="switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={Boolean(state.autoStart)}
-                    onChange={(e) => dispatch({ type: 'SET_AUTO_START', on: e.target.checked })}
-                    aria-label="Auto-start next match"
-                  />
-                  <span className="switch-track" aria-hidden="true" />
-                </span>
-              </label>
-            ) : (
-              state.autoStart && <span className="auto-start-chip">⚡ Auto-start on</span>
-            )}
-          </div>
-          {ended && (
-            <p className="closed-note">
-              This event has ended, so its courts are closed. Matches still being played were
-              cancelled and not recorded.
-            </p>
-          )}
-          {state.autoStart && canEdit && (
-            <p className="auto-start-note">
-              Each court&apos;s next match starts as soon as its result is recorded.
-            </p>
-          )}
-          {state.playStarted === false && !ended && (
-            <StartMatches
-              waiting={queuedPlayers.length}
-              courts={state.courts.length}
-              onStart={canEdit ? () => dispatch({ type: 'START_PLAY' }) : null}
-            />
-          )}
-          <CourtList
-            waitingForStart={state.playStarted === false}
-            closed={ended}
-            courts={state.courts}
-            players={state.players}
-            queuedPlayers={queuedPlayers}
-            partners={partners}
-            canEdit={canEdit}
-            onStart={(courtId) =>
-              dispatch({
-                type: 'START_MATCH',
-                courtId,
-                startedAt: new Date().toISOString(),
-              })
-            }
-            onFinish={(courtId, scores) =>
-              dispatch({
-                type: 'FINISH_MATCH',
-                courtId,
-                scores,
-                finishedAt: new Date().toISOString(),
-              })
-            }
-            onChangeMatchup={(courtId, playerIds) =>
-              dispatch({ type: 'CHANGE_MATCHUP', courtId, playerIds })
-            }
-            onRemove={(courtId) => dispatch({ type: 'REMOVE_COURT', courtId })}
-            onStop={(courtId) => dispatch({ type: 'STOP_MATCH', courtId })}
-            onAdd={() => dispatch({ type: 'ADD_COURT' })}
-          />
-        </section>
-
-        <section className="panel">
-          <h2>
-            Up Next <span className="count">{queuedPlayers.length}</span>
-          </h2>
-          {!ended && <ComingUp state={state} partners={partners} />}
-          <PlayerQueue
-            players={queuedPlayers}
-            partnerOf={partnerOf}
-            onSetSkill={setSkill}
-            onHold={canEdit ? (playerId) => dispatch({ type: 'HOLD_PLAYER', playerId }) : null}
-            onRemove={
-              canEdit ? (playerId) => dispatch({ type: 'REMOVE_PLAYER', playerId }) : null
-            }
-          />
-        </section>
-      </div>
-
-      <div className="layout layout-results">
-        <section className="panel">
-          <h2>Leaderboard</h2>
-          <Leaderboard players={allPlayers} heldIds={state.onHold ?? []} />
-        </section>
-
-        <section className="panel">
-          <h2>
-            Match History <span className="count">{state.matchHistory.length}</span>
-          </h2>
-          <MatchHistory
-            matches={state.matchHistory}
-            guestNames={guestNames}
-            onEdit={
-              canEdit
-                ? (matchId, scores) =>
-                    dispatch({ type: 'EDIT_RESULT', matchId, scores, editedAt: new Date().toISOString() })
-                : null
-            }
-          />
-        </section>
-      </div>
-
-      {/* Viewers only see the hold list when someone is on it. */}
-      {(canEdit || heldPlayers.length > 0) && (
-        <section className="panel">
-          <h2>
-            On Hold <span className="count">{heldPlayers.length}</span>
-          </h2>
-          <OnHoldList
-            players={heldPlayers}
-            partnerOf={partnerOf}
-            onSetSkill={setSkill}
-            onReturn={canEdit ? (playerId) => dispatch({ type: 'RETURN_PLAYER', playerId }) : null}
-            onTeamUp={canEdit ? (playerIds) => dispatch({ type: 'TEAM_UP', playerIds }) : null}
-            onCancelTeamUp={
-              canEdit ? (playerId) => dispatch({ type: 'CANCEL_TEAM_UP', playerId }) : null
-            }
-          />
-        </section>
+      {ended && (
+        <ResultsShowcase event={event} players={allPlayers} matches={state.matchHistory.length} />
       )}
+
+      <MatchDetails ended={ended} open={Boolean(event?.editing)} count={state.matchHistory.length}>
+        <div className="layout">
+          <section className={ended ? 'panel panel-closed' : 'panel'}>
+            <div className="panel-head">
+              <h2>Courts</h2>
+              {ended ? (
+                <span className="closed-chip">Closed</span>
+              ) : canEdit ? (
+                <label className="auto-start" title="Start each court's next match as soon as its result is recorded">
+                  <span>Auto-start</span>
+                  <span className="switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={Boolean(state.autoStart)}
+                      onChange={(e) => dispatch({ type: 'SET_AUTO_START', on: e.target.checked })}
+                      aria-label="Auto-start next match"
+                    />
+                    <span className="switch-track" aria-hidden="true" />
+                  </span>
+                </label>
+              ) : (
+                state.autoStart && <span className="auto-start-chip">⚡ Auto-start on</span>
+              )}
+            </div>
+            {ended && (
+              <p className="closed-note">
+                This event has ended, so its courts are closed. Matches still being played were
+                cancelled and not recorded.
+              </p>
+            )}
+            {state.autoStart && canPlay && (
+              <p className="auto-start-note">
+                Each court&apos;s next match starts as soon as its result is recorded.
+              </p>
+            )}
+            {state.playStarted === false && !ended && (
+              <StartMatches
+                waiting={queuedPlayers.length}
+                courts={state.courts.length}
+                onStart={canPlay ? () => dispatch({ type: 'START_PLAY' }) : null}
+              />
+            )}
+            <CourtList
+              waitingForStart={state.playStarted === false}
+              closed={ended}
+              courts={state.courts}
+              players={state.players}
+              queuedPlayers={queuedPlayers}
+              partners={partners}
+              canEdit={canPlay}
+              onStart={(courtId) =>
+                dispatch({
+                  type: 'START_MATCH',
+                  courtId,
+                  startedAt: new Date().toISOString(),
+                })
+              }
+              onFinish={(courtId, scores) =>
+                dispatch({
+                  type: 'FINISH_MATCH',
+                  courtId,
+                  scores,
+                  finishedAt: new Date().toISOString(),
+                })
+              }
+              onChangeMatchup={(courtId, playerIds) =>
+                dispatch({ type: 'CHANGE_MATCHUP', courtId, playerIds })
+              }
+              onRemove={(courtId) => dispatch({ type: 'REMOVE_COURT', courtId })}
+              onStop={(courtId) => dispatch({ type: 'STOP_MATCH', courtId })}
+              onAdd={() => dispatch({ type: 'ADD_COURT' })}
+            />
+          </section>
+
+          <section className="panel">
+            <h2>
+              Up Next <span className="count">{queuedPlayers.length}</span>
+            </h2>
+            {!ended && <ComingUp state={state} partners={partners} />}
+            <PlayerQueue
+              players={queuedPlayers}
+              partnerOf={partnerOf}
+              onSetSkill={setSkill}
+              onHold={canPlay ? (playerId) => dispatch({ type: 'HOLD_PLAYER', playerId }) : null}
+              onRemove={
+                canPlay ? (playerId) => dispatch({ type: 'REMOVE_PLAYER', playerId }) : null
+              }
+            />
+          </section>
+        </div>
+
+        {/* An ended event's rankings are in the results above. */}
+        <div className={ended ? undefined : 'layout layout-results'}>
+          {!ended && (
+            <section className="panel">
+              <h2>Leaderboard</h2>
+              <Leaderboard players={allPlayers} heldIds={state.onHold ?? []} />
+            </section>
+          )}
+
+          <section className="panel">
+            <h2>
+              Match History <span className="count">{state.matchHistory.length}</span>
+            </h2>
+            <MatchHistory
+              matches={state.matchHistory}
+              guestNames={guestNames}
+              onEdit={
+                canEdit
+                  ? (matchId, scores) =>
+                      dispatch({ type: 'EDIT_RESULT', matchId, scores, editedAt: new Date().toISOString() })
+                  : null
+              }
+            />
+          </section>
+        </div>
+
+        {/* Viewers only see the hold list when someone is on it. */}
+        {(canPlay || heldPlayers.length > 0) && (
+          <section className="panel">
+            <h2>
+              On Hold <span className="count">{heldPlayers.length}</span>
+            </h2>
+            <OnHoldList
+              players={heldPlayers}
+              partnerOf={partnerOf}
+              onSetSkill={setSkill}
+              onReturn={canPlay ? (playerId) => dispatch({ type: 'RETURN_PLAYER', playerId }) : null}
+              onTeamUp={canPlay ? (playerIds) => dispatch({ type: 'TEAM_UP', playerIds }) : null}
+              onCancelTeamUp={
+                canPlay ? (playerId) => dispatch({ type: 'CANCEL_TEAM_UP', playerId }) : null
+              }
+            />
+          </section>
+        )}
+      </MatchDetails>
     </main>
+  );
+}
+
+/**
+ * On an ended event, the match details (courts, queue, history) sit below the
+ * results, folded away; they open by themselves while it's reopened for edits.
+ */
+function MatchDetails({ ended, open, count, children }) {
+  if (!ended) return children;
+  return (
+    <details className="match-details" open={open}>
+      <summary>
+        <span>Match details</span>
+        <span className="match-details-count">
+          {count} {count === 1 ? 'match' : 'matches'}
+        </span>
+      </summary>
+      {children}
+    </details>
   );
 }

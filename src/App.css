@@ -4111,3 +4111,572 @@ button.carousel-dot.is-active::after {
   font-size: 0.8rem;
   font-weight: 500;
 }
+
+/* An ended event reopened for corrections. */
+.event-status-editing,
+.event-banner-editing {
+  color: var(--intermediate);
+  background: var(--intermediate-soft);
+}
+
+/* ---------- Past event results ---------- */
+.results {
+  position: relative;
+  margin-bottom: 24px;
+  padding: clamp(24px, 5vw, 44px) clamp(16px, 4vw, 36px) clamp(20px, 4vw, 32px);
+  border-radius: 28px;
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border));
+  background:
+    radial-gradient(520px 260px at 50% 18%, var(--gold-soft), transparent 70%),
+    radial-gradient(400px 220px at 0% 100%, var(--guest-soft), transparent 70%),
+    radial-gradient(400px 220px at 100% 100%, var(--accent-soft), transparent 70%),
+    var(--surface);
+  box-shadow: var(--shadow), 0 0 0 6px var(--gold-soft);
+  overflow: hidden;
+  isolation: isolate;
+  animation: view-in 0.4s ease-out both;
+}
+
+.results-head {
+  text-align: center;
+}
+
+.results-kicker {
+  margin: 0 0 10px;
+  color: var(--gold);
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+}
+
+.results-head h2 {
+  display: block;
+  margin: 0;
+  font-size: clamp(1.8rem, 6vw, 3rem);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  background: linear-gradient(100deg, var(--text) 30%, var(--gold) 50%, var(--text) 70%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: results-title 4s ease-in-out 0.6s both;
+  overflow-wrap: anywhere;
+}
+
+@keyframes results-title {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.results-meta {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+/* A one-time burst of confetti falling across the card. */
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.confetti span {
+  --x: 50%;
+  --drift: 0px;
+  --delay: 0s;
+  --color: var(--gold);
+  position: absolute;
+  top: -16px;
+  left: var(--x);
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--color);
+  opacity: 0;
+  animation: confetti-fall 2.8s cubic-bezier(0.2, 0.6, 0.4, 1) var(--delay) 1 both;
+}
+
+.confetti span:nth-child(5n + 1) { --color: var(--gold); }
+.confetti span:nth-child(5n + 2) { --color: var(--accent); }
+.confetti span:nth-child(5n + 3) { --color: var(--guest); }
+.confetti span:nth-child(5n + 4) { --color: var(--silver); width: 6px; height: 6px; border-radius: 50%; }
+.confetti span:nth-child(5n + 5) { --color: var(--bronze); }
+.confetti span:nth-child(7n + 1) { --x: 6%; --drift: 40px; }
+.confetti span:nth-child(7n + 2) { --x: 20%; --drift: -30px; --delay: 0.15s; }
+.confetti span:nth-child(7n + 3) { --x: 34%; --drift: 50px; --delay: 0.3s; }
+.confetti span:nth-child(7n + 4) { --x: 50%; --drift: -45px; --delay: 0.05s; }
+.confetti span:nth-child(7n + 5) { --x: 64%; --drift: 35px; --delay: 0.25s; }
+.confetti span:nth-child(7n + 6) { --x: 79%; --drift: -40px; --delay: 0.1s; }
+.confetti span:nth-child(7n + 7) { --x: 93%; --drift: 25px; --delay: 0.35s; }
+.confetti span:nth-child(n + 8) { top: -40px; }
+.confetti span:nth-child(n + 15) { top: -70px; }
+.confetti span:nth-child(n + 22) { top: -100px; }
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 560px) rotate(540deg);
+  }
+}
+
+/* Podium: 2nd, 1st, 3rd, the champion highest and glowing. */
+.results-podium {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(6px, 2vw, 16px);
+  max-width: 640px;
+  margin: clamp(24px, 5vw, 40px) auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results-spot {
+  --medal: var(--gold);
+  --medal-soft: var(--gold-soft);
+  --medal-light: #fde68a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: center;
+  animation: results-rise 0.6s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+.results-silver {
+  --medal: var(--silver);
+  --medal-soft: var(--silver-soft);
+  --medal-light: #f1f5f9;
+  animation-delay: 0.25s;
+}
+
+.results-bronze {
+  --medal: var(--bronze);
+  --medal-soft: var(--bronze-soft);
+  --medal-light: #fdba74;
+  animation-delay: 0.4s;
+}
+
+.results-gold {
+  animation-delay: 0.55s;
+}
+
+@keyframes results-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.results-crown {
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+  line-height: 1;
+  filter: drop-shadow(0 4px 10px var(--gold-soft));
+  animation: results-crown 2.4s ease-in-out infinite;
+}
+
+@keyframes results-crown {
+  50% {
+    transform: translateY(-5px) rotate(-6deg);
+  }
+}
+
+.results-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(60px, 15vw, 76px);
+  height: clamp(60px, 15vw, 76px);
+  margin-bottom: 6px;
+  border-radius: 50%;
+  border: 3px solid var(--medal);
+  background: var(--medal-soft);
+  color: var(--medal);
+  font-weight: 900;
+  font-size: clamp(1.1rem, 4vw, 1.4rem);
+}
+
+.results-gold .results-avatar {
+  width: clamp(84px, 22vw, 112px);
+  height: clamp(84px, 22vw, 112px);
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  border: none;
+  box-shadow: 0 0 40px var(--gold-soft), 0 0 0 8px var(--gold-soft);
+}
+
+/* A rotating gold ring around the champion. */
+.results-gold .results-avatar::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--gold), #fde68a, var(--bronze), var(--gold), #fde68a, var(--gold));
+  animation: results-ring 4s linear infinite;
+}
+
+.results-gold .results-avatar > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 70%, var(--gold-soft));
+}
+
+@keyframes results-ring {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.results-avatar .medal {
+  right: -6px;
+  bottom: -8px;
+  width: 26px;
+  height: 32px;
+}
+
+.results-gold .results-avatar .medal {
+  right: -2px;
+  width: 32px;
+  height: 40px;
+}
+
+.results-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: clamp(0.9rem, 3vw, 1.05rem);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.results-gold .results-name {
+  font-size: clamp(1.05rem, 4vw, 1.35rem);
+}
+
+.results-stats {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-gold .results-stats {
+  color: var(--gold);
+}
+
+.results-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 64px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 14px 14px 0 0;
+  border-top: 4px solid var(--medal);
+  background: linear-gradient(var(--medal-soft), transparent 95%);
+  color: var(--medal);
+  font-size: 1rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.results-step small {
+  font-size: 0.62rem;
+  letter-spacing: 0.2em;
+}
+
+.results-gold .results-step {
+  height: 104px;
+  font-size: 1.3rem;
+}
+
+.results-bronze .results-step {
+  height: 44px;
+}
+
+.results-gold .results-step::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, var(--gold-soft) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: podium-sheen 4s ease-in-out infinite;
+}
+
+.results-empty {
+  margin: 28px 0 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Everyone else, ranked. */
+.rankings {
+  max-width: 720px;
+  margin: 28px auto 0;
+}
+
+.rankings h3 {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.ranking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ranking-row {
+  display: grid;
+  grid-template-columns: 28px 36px minmax(0, 1fr) auto minmax(90px, 140px) 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-raised) 85%, transparent);
+  border: 1px solid var(--border);
+  animation: view-in 0.4s ease-out both;
+}
+
+.ranking-rank {
+  color: var(--muted);
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-row .person-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 0.75rem;
+}
+
+.ranking-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.ranking-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking-record {
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-rate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ranking-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--guest), var(--accent));
+}
+
+.ranking-diff {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-benched {
+  max-width: 720px;
+  margin: 14px auto 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* The match details, folded under the results. */
+.match-details {
+  margin-bottom: 20px;
+}
+
+.match-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.match-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.match-details > summary::before {
+  content: '▸';
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.match-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.match-details > summary:hover {
+  border-color: color-mix(in srgb, var(--accent-text) 40%, var(--border));
+}
+
+.match-details-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .ranking-row {
+    grid-template-columns: 22px 32px minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .ranking-row .person-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* The bar and points drop under the name. */
+  .ranking-rate {
+    grid-column: 3 / 4;
+  }
+
+  .ranking-diff {
+    grid-column: 4 / 5;
+  }
+
+  .results-step {
+    height: 52px;
+  }
+
+  .results-gold .results-step {
+    height: 84px;
+  }
+
+  .results-bronze .results-step {
+    height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results,
+  .results-head h2,
+  .results-spot,
+  .results-crown,
+  .results-gold .results-avatar::before,
+  .results-gold .results-step::after,
+  .ranking-row {
+    animation: none;
+  }
+
+  .results-head h2 {
+    background-position: 0 0;
+  }
+
+  .confetti {
+    display: none;
+  }
+}
+
+/* 4th–10th stand out; everyone below scrolls in a quieter list. */
+.ranking-top .ranking-row {
+  border-color: color-mix(in srgb, var(--accent-text) 25%, var(--border));
+  background:
+    linear-gradient(90deg, var(--accent-soft), transparent 45%),
+    color-mix(in srgb, var(--surface-raised) 85%, transparent);
+}
+
+.ranking-top .ranking-rank {
+  color: var(--accent-text);
+}
+
+.rankings-others {
+  margin-top: 22px;
+}
+
+.rankings-others h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ranking-scroll {
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  scrollbar-width: thin;
+  /* Fades at the bottom edge hint that there's more to scroll. */
+  mask-image: linear-gradient(to bottom, #000 85%, transparent);
+}
+
+.ranking-scroll .ranking-row {
+  padding: 6px 10px;
+  opacity: 0.85;
+  animation: none;
+}
+
+.ranking-scroll:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}

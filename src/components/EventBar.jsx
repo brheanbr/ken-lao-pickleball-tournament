@@ -10,7 +10,8 @@ const TAKES_REGISTRATIONS = ['open', 'live'];
 
 /**
  * The open event's details. Admins also edit it, open or close registration,
- * and start, end and reopen it here; visitors can open registration.
+ * start it, take it back to registration, end it, and reopen an ended event
+ * for corrections here; visitors can open registration.
  */
 export default function EventBar({
   events,
@@ -24,10 +25,13 @@ export default function EventBar({
   onStart,
   onEnd,
   onReopen,
+  onFinishEditing,
+  onBackToRegistration,
   onRegister,
   onManageRegistrations,
 }) {
-  const [dialog, setDialog] = useState(null); // edit | openReg | closeReg | start | end | reopen
+  // edit | openReg | closeReg | start | back | end | reopen
+  const [dialog, setDialog] = useState(null);
   const close = () => setDialog(null);
   const isFull = currentEvent && playerCount >= currentEvent.capacity;
   const liveEvent = events.find((e) => e.status === 'live');
@@ -40,6 +44,7 @@ export default function EventBar({
           <span className={`event-status event-status-${currentEvent.status}`}>
             {STATUS_LABELS[currentEvent.status]}
           </span>
+          {currentEvent.editing && <span className="event-status event-status-editing">Editing</span>}
           {currentEvent.location && <span>📍 {currentEvent.location}</span>}
           <span>📅 {formatEventDate(currentEvent.startsAt)}</span>
           <span>
@@ -80,13 +85,23 @@ export default function EventBar({
                   </button>
                 )}
                 {currentEvent.status === 'live' && (
+                  <button className="ghost small" onClick={() => setDialog('back')}>
+                    Back to registration
+                  </button>
+                )}
+                {currentEvent.status === 'live' && (
                   <button className="small end-button" onClick={() => setDialog('end')}>
                     End event
                   </button>
                 )}
-                {currentEvent.status === 'ended' && (
+                {currentEvent.status === 'ended' && !currentEvent.editing && (
                   <button className="ghost small" onClick={() => setDialog('reopen')}>
-                    Reopen
+                    Reopen for edits
+                  </button>
+                )}
+                {currentEvent.status === 'ended' && currentEvent.editing && (
+                  <button className="small" onClick={() => onFinishEditing(currentEvent.id)}>
+                    Done editing
                   </button>
                 )}
               </>
@@ -140,13 +155,54 @@ export default function EventBar({
         </ConfirmDialog>
       )}
 
-      {(dialog === 'start' || dialog === 'reopen') && (
+      {dialog === 'reopen' && (
         <ConfirmDialog
-          title={dialog === 'start' ? `Start “${currentEvent.name}”?` : `Reopen “${currentEvent.name}”?`}
-          confirmLabel={otherLive ? `End “${otherLive.name}” and start` : dialog === 'start' ? 'Start event' : 'Reopen'}
+          title={`Reopen “${currentEvent.name}” for edits?`}
+          confirmLabel="Reopen for edits"
+          onConfirm={() => {
+            onReopen(currentEvent.id);
+            close();
+          }}
+          onCancel={close}
+        >
+          <p className="dialog-text">
+            You can correct match results and players&apos; levels, and delete registrations. It
+            stays under Past events and won&apos;t go live; the top 3 updates as you go. Press
+            Done editing when you&apos;re finished.
+          </p>
+        </ConfirmDialog>
+      )}
+
+      {dialog === 'back' && (
+        <ConfirmDialog
+          title={`Take “${currentEvent.name}” back to registration?`}
+          confirmLabel="Back to registration"
+          onConfirm={() => {
+            onBackToRegistration(currentEvent.id);
+            close();
+          }}
+          onCancel={close}
+        >
+          <p className="dialog-text">
+            It goes back to Open for registration, so people can keep signing up. Courts wait
+            until you press Start matches again. Results recorded so far are kept.
+          </p>
+          {inPlayCount > 0 && (
+            <p className="dialog-note">
+              {inPlayCount === 1 ? '1 match is' : `${inPlayCount} matches are`} in play and will
+              be called off without a result; those players go back to the front of Up Next.
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+
+      {dialog === 'start' && (
+        <ConfirmDialog
+          title={`Start “${currentEvent.name}”?`}
+          confirmLabel={otherLive ? `End “${otherLive.name}” and start` : 'Start event'}
           onConfirm={() => {
             if (otherLive) onEnd(otherLive.id);
-            (dialog === 'start' ? onStart : onReopen)(currentEvent.id);
+            onStart(currentEvent.id);
             close();
           }}
           onCancel={close}
@@ -154,7 +210,7 @@ export default function EventBar({
           <p className="dialog-text">
             Everyone will be able to watch it live and register while there are open slots.
           </p>
-          {dialog === 'start' && isInFuture(currentEvent.startsAt) && (
+          {isInFuture(currentEvent.startsAt) && (
             <p className="dialog-note">
               It&apos;s scheduled for {formatEventDate(currentEvent.startsAt)}, so you&apos;re
               starting it early.
@@ -181,7 +237,7 @@ export default function EventBar({
         >
           <p className="dialog-text">
             It moves to Past events. Everyone can still see the results, but nothing can be changed
-            and registration closes. You can reopen it if needed.
+            and registration closes. You can reopen it later to correct results.
           </p>
           {inPlayCount > 0 && (
             <p className="dialog-note">

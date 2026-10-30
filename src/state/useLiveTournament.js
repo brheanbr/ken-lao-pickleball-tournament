@@ -263,7 +263,10 @@ export function useLiveTournament() {
 
   const currentEvent = events?.find((e) => e.id === currentEventId) ?? null;
   const state = currentEvent ? eventState : null;
-  const writable = currentEvent?.status === 'draft' || currentEvent?.status === 'live';
+  // Ended events are read-only unless reopened for edits (corrections only).
+  const writable =
+    ['draft', 'open', 'live'].includes(currentEvent?.status) ||
+    (currentEvent?.status === 'ended' && Boolean(currentEvent.editing));
   const mine = currentEvent && registrations[currentEvent.id];
 
   return {
@@ -287,6 +290,8 @@ export function useLiveTournament() {
     startEvent: (eventId) => send({ type: 'startEvent', eventId }),
     endEvent: (eventId) => send({ type: 'endEvent', eventId }),
     reopenEvent: (eventId) => send({ type: 'reopenEvent', eventId }),
+    finishEditing: (eventId) => send({ type: 'finishEditing', eventId }),
+    backToRegistration: (eventId) => send({ type: 'backToRegistration', eventId }),
     // `details` ({ gender, skill }) only for a nickname that isn't on the roster.
     register: (nickname, details) => forCurrent('register', { nickname, details }),
     newcomerNickname: newcomer && newcomer.eventId === currentEvent?.id ? newcomer.nickname : null,

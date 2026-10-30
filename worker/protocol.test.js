@@ -136,6 +136,8 @@ describe('events', () => {
       'startEvent',
       'endEvent',
       'reopenEvent',
+      'backToRegistration',
+      'finishEditing',
     ]) {
       const result = send({ type, eventId: 'd', details: DETAILS }, { events: [event('d', 'draft')] });
       expect(result.replies[0]).toEqual({ type: 'error', message: 'Only the admin can do that.' });
@@ -513,6 +515,69 @@ describe('a removed player coming back', () => {
     expect(Object.keys(result.state.players)).toEqual(['p1']);
     expect(result.state.players.p1.removed).toBe(false);
     expect(result.replies).toContainEqual(expect.objectContaining({ type: 'registered', playerId: 'p1' }));
+  });
+});
+
+describe('undoing a start, and correcting an ended event', () => {
+  /** A live event 'e' with one result recorded and court 1 in play again. */
+  function played() {
+    const events = [event('e', 'live', { capacity: 20 })];
+    let state = stateWith(9, events);
+    const act = (action) => {
+      state = send({ type: 'action', eventId: 'e', action }, { session: ADMIN, events, state }).state;
+    };
+    act({ type: 'START_MATCH', courtId: 1, startedAt: 'a' });
+    act({ type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' });
+    act({ type: 'START_MATCH', courtId: 1, startedAt: 'c' });
+    return { events, state };
+  }
+
+  it('takes a live event back to registration, calling off matches but keeping results', () => {
+    const { events, state } = played();
+    const result = send({ type: 'backToRegistration', eventId: 'e' }, { session: ADMIN, events, state });
+    expect(result.events[0]).toMatchObject({ status: 'open', startedAt: null });
+    expect(result.state.playStarted).toBe(false);
+    expect(result.state.courts.every((c) => c.playerIds === null)).toBe(true);
+    expect(result.state.matchHistory).toEqual(state.matchHistory);
+    expect(result.state.players).toEqual(state.players);
+    expect(result.broadcastState).toBe(true);
+
+    // Visitors can still register.
+    const joined = send(
+      { type: 'register', eventId: 'e', nickname: 'Late', details: { gender: 'Other', skill: 'Beginner' } },
+      { events: result.events, state: result.state }
+    );
+    expect(joined.state.players['new-id']).toBeTruthy();
+  });
+
+  it('reopens an ended event for corrections only, keeping it ended and its podium current', () => {
+    const { events, state } = played();
+    const ended = send({ type: 'endEvent', eventId: 'e' }, { session: ADMIN, events, state });
+    const reopened = send({ type: 'reopenEvent', eventId: 'e' }, { session: ADMIN, events: ended.events, state: ended.state });
+    expect(reopened.events[0]).toMatchObject({ status: 'ended', editing: true });
+
+    const ctx = { session: ADMIN, events: reopened.events, state: ended.state };
+    for (const action of [{ type: 'ADD_PLAYER', player: { id: 'z', name: 'Z', skill: 'Beginner' } }, { type: 'START_PLAY' }]) {
+      const refused = send({ type: 'action', eventId: 'e', action }, ctx);
+      expect(refused.state).toBe(ended.state);
+      expect(refused.replies[0].message).toMatch(/only results and levels/);
+    }
+
+    // Flip the only result: the podium on the event follows straight away.
+    const fixed = send({ type: 'action', eventId: 'e', action: { type: 'EDIT_RESULT', matchId: 1, scores: [4, 11] } }, ctx);
+    expect(fixed.state.matchHistory[0].scores).toEqual([4, 11]);
+    const winners = fixed.state.matchHistory[0].playerIds.slice(2);
+    const top2 = fixed.events[0].results.podium.slice(0, 2).map((p) => p.name).sort();
+    expect(top2).toEqual(winners.map((id) => `P${id}`).sort());
+
+    const done = send({ type: 'finishEditing', eventId: 'e' }, { session: ADMIN, events: fixed.events, state: fixed.state });
+    expect(done.events[0]).toMatchObject({ status: 'ended', editing: false });
+    const locked = send({ type: 'action', eventId: 'e', action: { type: 'SET_SKILL', playerId: '1', skill: 'Advanced' } }, {
+      session: ADMIN,
+      events: done.events,
+      state: done.state,
+    });
+    expect(locked.replies[0].message).toMatch(/ended/);
   });
 });
 
