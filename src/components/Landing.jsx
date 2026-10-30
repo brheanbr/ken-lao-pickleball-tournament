@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { formatEventDate } from '../utils/eventDate';
 import { formatFee } from '../utils/eventInfo';
 import { initials } from '../utils/initials';
@@ -68,22 +69,21 @@ export default function Landing({
 
   return (
     <main className="app landing">
-      <TopBar status={status}>
-        {isOrganizer && (
-          <button className="small" onClick={() => setCreating(true)}>
-            + New event
-          </button>
-        )}
-        {menu ?? <OrganizerLogin organizer={organizer} />}
-      </TopBar>
+      <TopBar status={status}>{menu ?? <OrganizerLogin organizer={organizer} />}</TopBar>
 
       {isOrganizer ? (
-        <header className="admin-page-head">
-          <p className="admin-page-kicker">Admin</p>
-          <h1>Open Plays</h1>
-          <p className="admin-page-description">
-            The live event, drafts and past events. Open one to run it or see its results.
-          </p>
+        <header className="admin-page-head open-plays-head">
+          <div>
+            <p className="admin-page-kicker">Admin</p>
+            <h1>Open Plays</h1>
+            <p className="admin-page-description">
+              The live event, drafts and past events. Open one to run it or see its results.
+            </p>
+          </div>
+          {/* Big and beside the title; on phones a floating button too (below). */}
+          <button className="new-event-button" onClick={() => setCreating(true)}>
+            <span aria-hidden="true">＋</span> New event
+          </button>
         </header>
       ) : (
         <header className="landing-hero">
@@ -164,6 +164,16 @@ export default function Landing({
           <p className="empty">Finished events and their winners will show up here.</p>
         )}
       </section>
+
+      {/* Rendered on the body: the page's entrance animation would otherwise
+          pin this "fixed" button to the page instead of the screen. */}
+      {isOrganizer &&
+        createPortal(
+          <button className="new-event-fab" onClick={() => setCreating(true)} aria-label="New event">
+            <span aria-hidden="true">＋</span>
+          </button>,
+          document.body
+        )}
 
       {creating && (
         <EventForm

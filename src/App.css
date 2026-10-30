@@ -4967,3 +4967,55 @@ button.theme-toggle:hover svg {
   border-radius: 50%;
   box-shadow: var(--shadow), 0 0 0 3px var(--accent-soft);
 }
+
+/* Open Plays: New event beside the title, and floating on phones. */
+.open-plays-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+button.new-event-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 26px;
+  border-radius: 999px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  box-shadow: 0 8px 24px var(--accent-soft), 0 0 0 4px var(--accent-soft);
+}
+
+button.new-event-button span {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+button.new-event-fab {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  button.new-event-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  button.new-event-fab {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 1.8rem;
+    font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 5px var(--accent-soft);
+  }
+}

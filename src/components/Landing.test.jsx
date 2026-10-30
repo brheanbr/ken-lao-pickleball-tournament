@@ -91,7 +91,7 @@ describe('Landing', () => {
   it('shows drafts and New event only to admins', () => {
     renderLanding();
     expect(screen.queryByText('Next week')).toBeNull();
-    expect(screen.queryByRole('button', { name: '+ New event' })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'New event' })).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Admin' })).toBeTruthy();
     cleanup();
 
@@ -100,7 +100,9 @@ describe('Landing', () => {
     expect(screen.getByRole('button', { name: 'Menu' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Logout|Admin/ })).toBeNull();
     expect(screen.getByText('Next week')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '+ New event' })).toBeTruthy();
+    // Beside the title, and floating (shown on phones).
+    const buttons = screen.getAllByRole('button', { name: 'New event' });
+    expect(buttons.map((b) => b.className)).toEqual(['new-event-button', 'new-event-fab']);
     expect(screen.queryByRole('button', { name: 'Register' })).toBeNull();
   });
 

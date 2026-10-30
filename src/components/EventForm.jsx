@@ -161,7 +161,7 @@ export default function EventForm({ event, onSave, onCancel }) {
             value={details.paymentInfo}
             onChange={set('paymentInfo')}
             maxLength={MAX_PAYMENT_INFO}
-            placeholder="Optional, e.g. GCash 0917 123 4567 (Brae)"
+            placeholder="Optional, eg Gcash: 09xxxxxxx961"
           />
         </label>
         {touched && problem && <p className="hint">{problem}</p>}
