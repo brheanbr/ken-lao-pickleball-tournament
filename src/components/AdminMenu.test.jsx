@@ -23,7 +23,7 @@ describe('AdminMenu', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     const drawer = screen.getByRole('navigation', { name: 'Admin menu' });
     const pages = within(drawer).getAllByRole('listitem').map((li) => li.textContent);
-    expect(pages).toEqual(['Dashboard', 'Members', 'Open Plays', 'Settings']);
+    expect(pages).toEqual(['Dashboard', 'Members', 'Open Plays', 'Super Settings', 'Settings']);
     expect(within(drawer).getByRole('button', { name: 'Open Plays' }).getAttribute('aria-current')).toBe('page');
     expect(within(drawer).getByRole('button', { name: 'Members' }).getAttribute('aria-current')).toBeNull();
   });

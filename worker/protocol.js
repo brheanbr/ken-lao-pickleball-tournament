@@ -14,6 +14,7 @@ import {
   canView,
   closeRegistration,
   createEvent,
+  deleteEvent,
   EDIT_ACTIONS,
   endEvent,
   findEvent,
@@ -93,7 +94,8 @@ export function targetEventId(message) {
  * Returns the new session, failures, events, roster and game state, replies to
  * the sender, and whether every connection needs the events list
  * (broadcastEvents), the event's subscribers need its state (broadcastState),
- * or the signed-in admins need the roster (broadcastMembers).
+ * or the signed-in admins need the roster (broadcastMembers). `deletedEventId`
+ * names an event whose stored game state should be removed.
  *
  * `claims` proves who made each registration: a private key per
  * `<eventId>:<playerId>`, given only to the device that registered (in its
@@ -118,6 +120,7 @@ export function handleMessage(input) {
     broadcastEvents: false,
     broadcastState: false,
     broadcastMembers: false,
+    deletedEventId: null,
   };
 
   let msg;
@@ -137,7 +140,7 @@ export function handleMessage(input) {
 
 /**
  * Keeps the changed event's `signups` and `courts` in step with its state,
- * and, for an ended event reopened for edits, its podium (`results`).
+ * and, for an ended event, its podium (`results`) as results are corrected.
  */
 function countEventStats(result) {
   if (!result.broadcastState || !result.eventId) return result;
@@ -145,7 +148,7 @@ function countEventStats(result) {
   if (!event) return result;
   const signups = activePlayers(result.state).length;
   const courts = result.state.courts.length;
-  const results = isEditing(event) ? { results: summarize(result.state) } : {};
+  const results = event.status === 'ended' ? { results: summarize(result.state) } : {};
   const unchanged = event.signups === signups && event.courts === courts && !results.results;
   if (unchanged) return result;
   return {
@@ -163,6 +166,7 @@ const ADMIN_ONLY = new Set([
   'closeRegistration',
   'backToRegistration',
   'finishEditing',
+  'deleteEvent',
   'startEvent',
   'endEvent',
   'reopenEvent',
@@ -201,7 +205,9 @@ const HANDLERS = {
 
   action: (result, msg, { seed, weights }) => {
     const event = findEvent(result.events, msg.eventId);
-    if (!isWritable(event) || !result.state) {
+    // Admins can correct a result on any ended event (Super Settings).
+    const correcting = msg.action?.type === 'EDIT_RESULT' && event?.status === 'ended';
+    if ((!isWritable(event) && !correcting) || !result.state) {
       return reply(result, error('This event has ended, so it can no longer be changed.'));
     }
     if (typeof msg.action?.type !== 'string') return reply(result, error('Missing action.'));
@@ -296,6 +302,23 @@ const HANDLERS = {
     changeEvents(result, openRegistration(result.events, msg.eventId, now)),
   closeRegistration: (result, msg) => changeEvents(result, closeRegistration(result.events, msg.eventId)),
   startEvent: (result, msg, { now }) => changeEvents(result, goLive(result.events, msg.eventId, now)),
+  // Deleting an event removes it, its game state and its registration keys.
+  deleteEvent: (result, msg) => {
+    const change = deleteEvent(result.events, msg.eventId);
+    if (change.error) return reply(result, error(change.error));
+    const prefix = `${msg.eventId}:`;
+    const claims = Object.fromEntries(
+      Object.entries(result.claims).filter(([key]) => !key.startsWith(prefix))
+    );
+    return {
+      ...result,
+      events: change.events,
+      claims,
+      deletedEventId: msg.eventId,
+      broadcastEvents: true,
+    };
+  },
+
   // Reopening an ended event only unlocks it for corrections; it stays ended.
   reopenEvent: (result, msg) => changeEvents(result, reopenForEdits(result.events, msg.eventId)),
   finishEditing: (result, msg) =>

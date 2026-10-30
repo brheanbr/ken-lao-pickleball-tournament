@@ -138,6 +138,7 @@ describe('events', () => {
       'reopenEvent',
       'backToRegistration',
       'finishEditing',
+      'deleteEvent',
     ]) {
       const result = send({ type, eventId: 'd', details: DETAILS }, { events: [event('d', 'draft')] });
       expect(result.replies[0]).toEqual({ type: 'error', message: 'Only the admin can do that.' });
@@ -578,6 +579,43 @@ describe('undoing a start, and correcting an ended event', () => {
       state: done.state,
     });
     expect(locked.replies[0].message).toMatch(/ended/);
+  });
+});
+
+describe('Super Settings', () => {
+  it('deletes an event, its stored state and its registration keys', () => {
+    const events = [event('a', 'ended'), event('b', 'live')];
+    const claims = { 'a:1': 'k1', 'b:2': 'k2' };
+    const result = send({ type: 'deleteEvent', eventId: 'a' }, { session: ADMIN, events, claims });
+    expect(result.events.map((e) => e.id)).toEqual(['b']);
+    expect(result.deletedEventId).toBe('a');
+    expect(result.claims).toEqual({ 'b:2': 'k2' });
+    expect(result.broadcastEvents).toBe(true);
+    expect(send({ type: 'deleteEvent', eventId: 'zzz' }, { session: ADMIN, events }).replies[0].type).toBe('error');
+  });
+
+  it('lets admins correct a result on any ended event, updating its podium', () => {
+    const live = [event('e', 'live', { capacity: 20 })];
+    let state = stateWith(4, live);
+    state = send({ type: 'action', eventId: 'e', action: { type: 'START_MATCH', courtId: 1, startedAt: 'a' } }, { session: ADMIN, events: live, state }).state;
+    state = send({ type: 'action', eventId: 'e', action: { type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' } }, { session: ADMIN, events: live, state }).state;
+    const ended = send({ type: 'endEvent', eventId: 'e' }, { session: ADMIN, events: live, state });
+
+    const fixed = send(
+      { type: 'action', eventId: 'e', action: { type: 'EDIT_RESULT', matchId: 1, scores: [4, 11] } },
+      { session: ADMIN, events: ended.events, state: ended.state }
+    );
+    expect(fixed.state.matchHistory[0].scores).toEqual([4, 11]);
+    expect(fixed.events[0].editing).toBeFalsy();
+    const winners = fixed.state.matchHistory[0].playerIds.slice(2).map((id) => `P${id}`).sort();
+    expect(fixed.events[0].results.podium.slice(0, 2).map((p) => p.name).sort()).toEqual(winners);
+
+    // Anything else on an ended event is still refused.
+    const refused = send(
+      { type: 'action', eventId: 'e', action: { type: 'SET_SKILL', playerId: '1', skill: 'Advanced' } },
+      { session: ADMIN, events: ended.events, state: ended.state }
+    );
+    expect(refused.replies[0].message).toMatch(/ended/);
   });
 });
 

@@ -107,6 +107,11 @@ the pinned bar on an event's screen. It opens a drawer (a bottom sheet on phones
 - **Dashboard** (`#/dashboard`): where admins land after signing in. Empty for now.
 - **Members** (`#/members`): the members and guests roster (see below).
 - **Open Plays** (`#/open-plays`): the live event, drafts, past events and **+ New event**.
+- **Super Settings** (`#/super-settings`): every event in one list (search, and filter by
+  Live, Open, Drafts or Past). Open an event to see its numbers and match history and
+  correct any result with ✎, even on a past event (its podium updates). **Delete event**
+  is only here: type the event's name to confirm; it removes the event, its players,
+  results and match history for good.
 - **Settings** (`#/settings`): empty for now.
 - **Log out**, which returns to the visitors' landing page.
 

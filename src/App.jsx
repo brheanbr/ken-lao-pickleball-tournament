@@ -9,6 +9,7 @@ import EventNav from './components/EventNav';
 import AdminMenu from './components/AdminMenu';
 import AdminPage from './components/AdminPage';
 import MembersPage from './components/MembersPage';
+import SuperSettings from './components/SuperSettings';
 import EventDetails, { EventInfo } from './components/EventDetails';
 import RegistrationModal from './components/RegistrationModal';
 
@@ -38,7 +39,7 @@ function markPrompted(eventId) {
 // organizer's pages are `#/dashboard`, `#/members`, `#/open-plays` and
 // `#/settings`. Visitors can open Open Plays too (it's the landing page).
 const EVENT_ROUTE = /^#\/event\/(.+)$/;
-const ADMIN_ONLY_PAGES = ['dashboard', 'members', 'settings'];
+const ADMIN_ONLY_PAGES = ['dashboard', 'members', 'settings', 'super-settings'];
 const PAGES = [...ADMIN_ONLY_PAGES, 'open-plays'];
 
 function readRoute() {
@@ -62,6 +63,10 @@ const ADMIN_PAGE_TEXT = {
   dashboard: { title: 'Dashboard', description: 'Your home as organizer.' },
   members: { title: 'Members', description: 'Members and guests, for overall rankings.' },
   settings: { title: 'Settings', description: 'How the app runs your events.' },
+  'super-settings': {
+    title: 'Super Settings',
+    description: 'Every event in one place: correct match results, or delete an event.',
+  },
 };
 
 const activePlayers = (state) => Object.values(state.players).filter((p) => !p.removed);
@@ -84,6 +89,8 @@ export default function App() {
   const [registerOpen, setRegisterOpen] = useState(false);
   // An event a visitor is signing up for from the landing page, without leaving it.
   const [registerFor, setRegisterFor] = useState(null);
+  // The event opened in Super Settings.
+  const [inspectId, setInspectId] = useState(null);
   const [route, setRoute] = useState(readRoute);
   const routeId = route.eventId;
 
@@ -113,12 +120,22 @@ export default function App() {
   // An event's screen shows once it's the one being watched.
   const showEvent = Boolean(routed) && currentEvent?.id === routeId;
 
-  // Watch the event in the address. On the landing, watch the event being
-  // signed up for, or else the live event so its card can show who's in.
+  // Watch the event in the address. Elsewhere, watch the event opened in
+  // Super Settings, or being signed up for, or else the live event so its
+  // card can show who's in.
   useEffect(() => {
+    const target = inspectId ?? registerFor ?? liveEvent?.id;
     if (routed) live.selectEvent(routed.id);
-    else if (!routeId && (registerFor || liveEvent)) live.selectEvent(registerFor ?? liveEvent.id);
-  }, [routed?.id, routeId, liveEvent?.id, registerFor]); // eslint-disable-line react-hooks/exhaustive-deps
+    else if (!routeId && target) live.selectEvent(target);
+  }, [routed?.id, routeId, liveEvent?.id, registerFor, inspectId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The event opened in Super Settings closes on leaving the page, or if it's deleted.
+  useEffect(() => {
+    if (!inspectId) return;
+    if (route.page !== 'super-settings' || (events && !events.some((e) => e.id === inspectId))) {
+      setInspectId(null);
+    }
+  }, [route.page, events, inspectId]);
 
   // Once a remembered admin sign-in has had its chance: an event that can't be
   // seen (or no longer exists) leads back to the list of events; organizer
@@ -217,6 +234,17 @@ export default function App() {
         {/* The other pages show their "Nothing here yet" card for now. */}
         {route.page === 'members' ? (
           <MembersPage members={live.members} onAdd={live.addMember} onUpdate={live.updateMember} />
+        ) : route.page === 'super-settings' ? (
+          <SuperSettings
+            events={events}
+            openId={inspectId}
+            state={currentEvent?.id === inspectId ? state : null}
+            onToggle={setInspectId}
+            onEditResult={(matchId, scores) =>
+              live.dispatch({ type: 'EDIT_RESULT', matchId, scores, editedAt: new Date().toISOString() })
+            }
+            onDelete={live.deleteEvent}
+          />
         ) : undefined}
       </AdminPage>
     );

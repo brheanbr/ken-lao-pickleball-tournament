@@ -291,6 +291,7 @@ export function useLiveTournament() {
     endEvent: (eventId) => send({ type: 'endEvent', eventId }),
     reopenEvent: (eventId) => send({ type: 'reopenEvent', eventId }),
     finishEditing: (eventId) => send({ type: 'finishEditing', eventId }),
+    deleteEvent: (eventId) => send({ type: 'deleteEvent', eventId }),
     backToRegistration: (eventId) => send({ type: 'backToRegistration', eventId }),
     // `details` ({ gender, skill }) only for a nickname that isn't on the roster.
     register: (nickname, details) => forCurrent('register', { nickname, details }),

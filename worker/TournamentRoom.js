@@ -142,6 +142,10 @@ export class TournamentRoom extends DurableObject {
       this.members = result.members;
       await this.ctx.storage.put('members', this.members);
     }
+    if (result.deletedEventId) {
+      this.states.delete(result.deletedEventId);
+      await this.ctx.storage.delete(`event:${result.deletedEventId}`);
+    }
     if (result.eventId && result.state && result.state !== state) {
       this.states.set(result.eventId, result.state);
       await this.ctx.storage.put(`event:${result.eventId}`, result.state);

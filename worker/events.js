@@ -150,6 +150,12 @@ export function backToRegistration(events, id) {
   };
 }
 
+/** Removes an event for good (Super Settings). Its game state is deleted by the room. */
+export function deleteEvent(events, id) {
+  if (!findEvent(events, id)) return { error: "That event doesn't exist." };
+  return { events: events.filter((e) => e.id !== id) };
+}
+
 /** Unlocks an ended event for corrections; it stays ended and never goes live. */
 export function reopenForEdits(events, id) {
   const event = findEvent(events, id);
