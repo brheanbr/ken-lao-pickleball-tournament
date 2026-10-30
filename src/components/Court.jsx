@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isPending } from '../state/tournamentReducer';
 import { splitIntoTeams } from '../utils/matchmaking';
 import { isValidResult } from '../utils/results';
@@ -6,6 +6,7 @@ import { formatDuration } from '../utils/time';
 import ConfirmDialog from './ConfirmDialog';
 import MatchupEditor from './MatchupEditor';
 import SkillBadge from './SkillBadge';
+import { TeamNames } from './PlayerName';
 
 const EMPTY_SCORES = ['', ''];
 
@@ -14,6 +15,42 @@ const toScore = (value) => (value === '' ? NaN : Number(value));
 const teamNames = (team) => team.map((p) => p.name).join(' & ');
 
 const NO_PARTNERS = new Map();
+
+// The kickoff countdown after an auto-start: 3, 2, 1, then "Play!".
+const COUNT_FROM = 3;
+const TICK_MS = 1000;
+const PLAY_MS = 900;
+
+/**
+ * Counts down when this court's next match starts by itself (auto-start), so
+ * nobody misses the call. Only for starts seen live: opening the page on a
+ * match already under way shows nothing. Returns the number to show, 0 for
+ * "Play!", or null.
+ */
+function useKickoff(court) {
+  const [count, setCount] = useState(null);
+  const seenStart = useRef(court.startedAt);
+
+  useEffect(() => {
+    if (court.startedAt === seenStart.current) return undefined;
+    seenStart.current = court.startedAt;
+    if (!court.autoStarted) {
+      setCount(null);
+      return undefined;
+    }
+
+    setCount(COUNT_FROM);
+    navigator.vibrate?.(150);
+    const timers = [];
+    for (let n = COUNT_FROM - 1; n >= 0; n--) {
+      timers.push(setTimeout(() => setCount(n), (COUNT_FROM - n) * TICK_MS));
+    }
+    timers.push(setTimeout(() => setCount(null), COUNT_FROM * TICK_MS + PLAY_MS));
+    return () => timers.forEach(clearTimeout);
+  }, [court.startedAt, court.autoStarted]);
+
+  return count;
+}
 
 // True when this side is a Team-up pair: partners locked together.
 const isLockedPair = (team, partners) => partners.get(team[0].id) === team[1].id;
@@ -29,8 +66,11 @@ export default function Court({
   onFinish,
   onChangeMatchup,
   onRemove,
+  onStop,
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
+  const kickoff = useKickoff(court);
 
   function handleSaveMatchup(playerIds) {
     onChangeMatchup(playerIds);
@@ -94,7 +134,8 @@ export default function Court({
   }
 
   return (
-    <div className="court court-active">
+    <div className={kickoff === null ? 'court court-active' : 'court court-active court-kickoff'}>
+      {kickoff !== null && <Kickoff count={kickoff} players={players} />}
       <CourtHeader
         courtId={court.id}
         label="In play"
@@ -109,11 +150,56 @@ export default function Court({
             <button className="text-button" onClick={() => setIsEditing(true)}>
               Change matchup
             </button>
+            {onStop && (
+              <button className="text-button danger" onClick={() => setIsStopping(true)}>
+                Stop match
+              </button>
+            )}
           </div>
+          {isStopping && (
+            <ConfirmDialog
+              title={`Stop the match on Court ${court.id}?`}
+              confirmLabel="Stop match"
+              danger
+              onConfirm={() => {
+                setIsStopping(false);
+                onStop();
+              }}
+              onCancel={() => setIsStopping(false)}
+            >
+              <p className="dialog-text">
+                No result is recorded. The players stay on the court as Next up, so you can
+                change the matchup, remove the court or start again.
+              </p>
+            </ConfirmDialog>
+          )}
         </>
       ) : (
         <Matchup players={players} partners={partners} />
       )}
+    </div>
+  );
+}
+
+/** The countdown laid over a court whose next match just started by itself. */
+function Kickoff({ count, players }) {
+  const [teamA, teamB] = splitIntoTeams(players);
+  return (
+    <div className="kickoff" role="status" aria-live="assertive">
+      <span className="kickoff-label">Next match starting</span>
+      {/* A new key each tick replays the pop-in. */}
+      <span key={count} className={count === 0 ? 'kickoff-count kickoff-play' : 'kickoff-count'}>
+        {count === 0 ? 'Play!' : count}
+      </span>
+      <span className="kickoff-teams">
+        <span>
+          <TeamNames team={teamA} />
+        </span>
+        <span className="versus">vs</span>
+        <span>
+          <TeamNames team={teamB} />
+        </span>
+      </span>
     </div>
   );
 }
@@ -136,12 +222,12 @@ function Matchup({ players, partners }) {
   return (
     <div className="next-up">
       <span className="team-names">
-        {teamNames(teamA)}
+        <TeamNames team={teamA} />
         <TeamUpTag team={teamA} partners={partners} />
       </span>
       <div className="versus">vs</div>
       <span className="team-names">
-        {teamNames(teamB)}
+        <TeamNames team={teamB} />
         <TeamUpTag team={teamB} partners={partners} />
       </span>
     </div>
@@ -201,7 +287,8 @@ function ScoreForm({ players, partners, onSubmit }) {
     setScores((prev) => prev.map((s, i) => (i === teamIndex ? value : s)));
   }
 
-  // Results can't be undone, so the organizer checks them before saving.
+  // The organizer checks results before saving (they can be corrected later
+  // from Match History).
   function handleSubmit(event) {
     event.preventDefault();
     if (canSubmit) setIsConfirming(true);
@@ -232,7 +319,9 @@ function ScoreForm({ players, partners, onSubmit }) {
             <ResultLine team={teamA} score={scoreA} won={scoreA > scoreB} />
             <ResultLine team={teamB} score={scoreB} won={scoreB > scoreA} />
           </div>
-          <p className="dialog-note">Results can&apos;t be changed once recorded.</p>
+          <p className="dialog-note">
+            If it&apos;s wrong, you can correct it later from Match History.
+          </p>
         </ConfirmDialog>
       )}
     </form>
@@ -242,7 +331,9 @@ function ScoreForm({ players, partners, onSubmit }) {
 function ResultLine({ team, score, won }) {
   return (
     <div className={won ? 'result-line winner' : 'result-line'}>
-      <span className="team-names">{teamNames(team)}</span>
+      <span className="team-names">
+        <TeamNames team={team} />
+      </span>
       <span className="result-score">{score}</span>
     </div>
   );
@@ -254,7 +345,7 @@ function TeamRow({ team, partners, score, onChange }) {
   return (
     <div className="team-row">
       <span className="team-names">
-        {names}
+        <TeamNames team={team} />
         <TeamUpTag team={team} partners={partners} />
       </span>
       <input

@@ -3,6 +3,7 @@ import { SKILL_LEVELS } from '../constants/skillLevels';
 import { gamesPlayed } from '../utils/matchmaking';
 import ConfirmDialog from './ConfirmDialog';
 import SkillBadge from './SkillBadge';
+import PlayerName, { isGuest } from './PlayerName';
 
 const noPartner = () => null;
 
@@ -93,7 +94,9 @@ export function PlayerInfo({ player, partner, onSetSkill }) {
 
   return (
     <span className="queue-info">
-      <span className="player-name">{player.name}</span>
+      <span className="player-name">
+        <PlayerName name={player.name} guest={isGuest(player)} />
+      </span>
       <span className="queue-meta">
         {onSetSkill ? (
           <button

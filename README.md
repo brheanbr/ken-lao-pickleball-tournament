@@ -43,8 +43,14 @@ courts, leaderboard and match history.
   matches** in the Courts panel, so everyone can register (and sign-ups can still be
   deleted) first. From then on, courts fill automatically from Up Next.
 - **Register:** while an event is live and has open slots, visitors get a popup to sign up
-  with a nickname and a skill level (Intermediate by default; the admin can tap a
-  player's level to change it). The popup lists who's registered. Anyone can delete a sign-up made
+  with their nickname. After a couple of letters, matching people on the members and
+  guests list are offered ("Are you Ana Reyes?"); **Yes, that's me** registers them.
+  Typing a listed nickname in full (any capitalisation) works too. Either way they join
+  with their saved skill level, and become active again if they were inactive. A new nickname is asked for a gender and skill level (Intermediate by
+  default), then registers and joins the list as a **guest**. The list of registrations
+  tags each person **Member** or **Guest**. The admin can tap a player's level to change it.
+- **Add Player** (admins) works the same way: matching people are offered as you type, and
+  a new nickname needs a gender and skill level and joins the list as a guest. The popup lists who's registered. Anyone can delete a sign-up made
   through the popup, as long as that player hasn't played yet and isn't on court; after
   that, only the admin can remove them.
 - **Capacity:** once an event is full, registration and Add Player close. Removed players
@@ -62,12 +68,33 @@ Signed-in admins get a round **menu** button (☰) at the top right of every pag
 the pinned bar on an event's screen. It opens a drawer (a bottom sheet on phones) with:
 
 - **Dashboard** (`#/dashboard`): where admins land after signing in. Empty for now.
-- **Members** (`#/members`): empty for now.
+- **Members** (`#/members`): the members and guests roster (see below).
 - **Open Plays** (`#/open-plays`): the live event, drafts, past events and **+ New event**.
 - **Settings** (`#/settings`): empty for now.
 - **Log out**, which returns to the visitors' landing page.
 
 Visitors who open an admin page's link are sent to the landing page.
+
+## Members
+
+**Members** in the admin menu keeps the roster used for overall rankings later. It has two
+lists, **Members** and **Guests**. Each person has a nickname (the one they register
+with), a gender (Male, Female or Other) and a skill level.
+
+- **+ Add member** / **+ Add guest** opens a short form. The same nickname can't be listed
+  twice.
+- **Edit** changes someone's details; **Make member** / **Make guest** moves them between the
+  lists.
+- The switch marks someone **active** or **inactive**. Inactive people are kept, with their
+  details, under the **Inactive** filter and can be switched back at any time. Nobody is
+  deleted.
+- Search filters both lists by nickname.
+
+The roster is saved on the server under its own key (`members`). Only signed-in admins
+ever receive it: visitors never see the list, genders or skill levels. Players who register
+and players added with **Add Player** are linked to their person on the list (`memberId`),
+ready for overall rankings; players in events from before aren't. While typing, visitors are
+offered matching nicknames (with Member or Guest) only, never genders or skill levels.
 
 ## Live event and organizer passcode
 
@@ -114,10 +141,21 @@ Pushing to `main` deploys automatically through Workers Builds.
 - **Results:** enter both team scores and press **Record Result**. Players' wins, losses and
   points are updated, they're cleared from the court and rejoin the back of the queue, and
   the court calls up the next matchup.
+- **Auto-start:** the **Auto-start** switch in the Courts panel (admins) starts each court's
+  next match as soon as its result is recorded, so nobody has to press Start Match. The
+  match timer runs from the moment the result was saved. Matchups called up any other way
+  (a new court, or players arriving at an open court) still wait for **Start Match**.
+  Viewers see "⚡ Auto-start on" while it's on. When a match starts this way, its court
+  glows and shows a **3, 2, 1, Play!** countdown with the new matchup (phones also buzz
+  briefly), so the next players are called without anyone missing it.
 - **Coming up:** the top of Up Next forecasts the likely next match (if too few are waiting,
   it assumes courts finish in the order they started). It's a forecast only: matchups are still decided when a
   court opens, from everyone waiting then, which keeps partners and opponents varied.
-- **Match history:** every finished match is listed at the bottom, newest first.
+- **Match history:** every finished match is listed at the bottom, newest first. Admins can
+  fix a wrongly entered result with the ✎ button on a match: the old score comes off the
+  four players' wins, losses and points, the new one goes on, and the leaderboard follows.
+  Corrected matches are tagged **Edited** (hover to see the first score). Ended events
+  can't be changed; reopen one first.
 - **Leaderboard:** ranked by wins, then point differential (points scored minus points
   allowed), then name.
 - **Saved progress:** the event is saved on the server, so a refresh or a new visitor
@@ -138,10 +176,18 @@ Pushing to `main` deploys automatically through Workers Builds.
   Change matchup can't split a pair. A pair waits a match rather than be split when only one
   spot is left.
 - **Remove:** takes a waiting player out of the event for good, after a confirmation. Their
-  record stays on the leaderboard with a red **Out** badge; held players show an orange
+  record stays on the leaderboard with a red **Out** badge. Adding or registering them
+  again brings back that same record (matched by their place on the members and guests
+  list, or by name for players not on it) and drops the badge; they rejoin the end of Up
+  Next with no catch-up games; held players show an orange
   **On Hold** badge. The header's player count only includes players still taking part.
 - **Colour cues:** Hold is orange, Remove red and Back in green; on the leaderboard, wins are
   green and losses red.
+
+- **Stop match:** an admin can call off a match in play with **Stop match** (after a
+  confirmation). No result is recorded and the clock resets; the court goes back to
+  **Next up** with the same players, ready to change the matchup, remove the court (its
+  players go to the front of Up Next) or start again.
 
 Players can only be removed or held while they are waiting in the queue. Courts can be removed unless a match is in play; a called-up matchup
 goes back to the front of the queue.
@@ -159,7 +205,8 @@ src/
   state/useLiveTournament.js     Live connection to the server, organizer sign-in
   components/Landing.jsx         The landing page: live event and past-event podiums (tested)
   components/AdminMenu.jsx       The organizer's hamburger menu (tested)
-  components/AdminPage.jsx       Dashboard, Members and Settings (placeholders for now)
+  components/AdminPage.jsx       Admin page layout; Dashboard and Settings are placeholders
+  components/MembersPage.jsx     The members and guests roster (tested)
   components/TournamentView.jsx  The event screen; read-only for viewers (tested)
   components/                    Other UI components
   App.jsx                        Connects the live event to the view
@@ -168,6 +215,7 @@ worker/
   index.js                       Cloudflare Worker: routes /api/live, serves the app
   TournamentRoom.js              Durable Object holding the shared event
   protocol.js                    Message handling and passcode checks (tested)
+  members.js                     Roster rules: adding, editing, guest/member, active (tested)
 wrangler.jsonc                   Cloudflare config
 ```
 

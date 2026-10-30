@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import ConfirmDialog from './ConfirmDialog';
 import { PlayerInfo } from './PlayerQueue';
+import { optionLabel } from './PlayerName';
 
 const noPartner = () => null;
 
@@ -147,7 +148,7 @@ function TeamUpDialog({ players, onConfirm, onCancel }) {
             <option value="">{`Player ${index + 1}…`}</option>
             {players.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} · {p.skill}
+                {optionLabel(p)}
               </option>
             ))}
           </select>

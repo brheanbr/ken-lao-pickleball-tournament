@@ -1,7 +1,7 @@
 import { forecastMatches } from '../utils/forecast';
 import { splitIntoTeams } from '../utils/matchmaking';
 
-const teamNames = (team) => team.map((p) => p.name).join(' & ');
+import { TeamNames } from './PlayerName';
 
 /**
  * The likely next match, forecast from who's waiting. Shown above Up Next so
@@ -25,12 +25,12 @@ export default function ComingUp({ state, partners }) {
               <span className="coming-up-number">Next</span>
               <span className="coming-up-teams">
                 <span className="team-names">
-                  {teamNames(teamA)}
+                  <TeamNames team={teamA} />
                   {isPair(teamA) && <span className="team-up-tag">🤝 Team-up</span>}
                 </span>
                 <span className="versus">vs</span>
                 <span className="team-names">
-                  {teamNames(teamB)}
+                  <TeamNames team={teamB} />
                   {isPair(teamB) && <span className="team-up-tag">🤝 Team-up</span>}
                 </span>
               </span>

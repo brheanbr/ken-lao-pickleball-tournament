@@ -25,6 +25,8 @@ export default function TournamentView({
   organizer,
   event = null,
   nav = null,
+  members = null,
+  onAddPlayer = null,
   eventBar = null,
   banner = null,
 }) {
@@ -37,6 +39,10 @@ export default function TournamentView({
   // Team-up partners, looked up by player id.
   const partners = buildPartners(state.teams ?? []);
   const partnerOf = (id) => state.players[partners.get(id)] ?? null;
+  // Match history stores names, so guests are looked up by name there.
+  const guestNames = new Set(
+    allPlayers.filter((p) => p.memberType === 'guest').map((p) => p.name.toLowerCase())
+  );
   const capacity = event?.capacity;
   const full =
     capacity && activePlayers.length >= capacity
@@ -75,15 +81,45 @@ export default function TournamentView({
         <section className="panel">
           <h2>Add Player</h2>
           <AddPlayerForm
-            onAdd={(player) => dispatch({ type: 'ADD_PLAYER', player })}
+            onAdd={
+              onAddPlayer ??
+              ((name, details) =>
+                dispatch({ type: 'ADD_PLAYER', player: { id: crypto.randomUUID(), name, skill: details.skill } }))
+            }
             full={full}
+            members={members}
+            taken={activePlayers.map((p) => p.name)}
           />
         </section>
       )}
 
       <div className="layout">
         <section className="panel">
-          <h2>Courts</h2>
+          <div className="panel-head">
+            <h2>Courts</h2>
+            {canEdit ? (
+              <label className="auto-start" title="Start each court's next match as soon as its result is recorded">
+                <span>Auto-start</span>
+                <span className="switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={Boolean(state.autoStart)}
+                    onChange={(e) => dispatch({ type: 'SET_AUTO_START', on: e.target.checked })}
+                    aria-label="Auto-start next match"
+                  />
+                  <span className="switch-track" aria-hidden="true" />
+                </span>
+              </label>
+            ) : (
+              state.autoStart && <span className="auto-start-chip">⚡ Auto-start on</span>
+            )}
+          </div>
+          {state.autoStart && canEdit && (
+            <p className="auto-start-note">
+              Each court&apos;s next match starts as soon as its result is recorded.
+            </p>
+          )}
           {state.playStarted === false && (
             <StartMatches
               waiting={queuedPlayers.length}
@@ -117,6 +153,7 @@ export default function TournamentView({
               dispatch({ type: 'CHANGE_MATCHUP', courtId, playerIds })
             }
             onRemove={(courtId) => dispatch({ type: 'REMOVE_COURT', courtId })}
+            onStop={(courtId) => dispatch({ type: 'STOP_MATCH', courtId })}
             onAdd={() => dispatch({ type: 'ADD_COURT' })}
           />
         </section>
@@ -148,7 +185,16 @@ export default function TournamentView({
           <h2>
             Match History <span className="count">{state.matchHistory.length}</span>
           </h2>
-          <MatchHistory matches={state.matchHistory} />
+          <MatchHistory
+            matches={state.matchHistory}
+            guestNames={guestNames}
+            onEdit={
+              canEdit
+                ? (matchId, scores) =>
+                    dispatch({ type: 'EDIT_RESULT', matchId, scores, editedAt: new Date().toISOString() })
+                : null
+            }
+          />
         </section>
       </div>
 

@@ -82,6 +82,13 @@ export function useLiveTournament() {
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [notice, setNotice] = useState(null);
+  // The roster of members and guests; only signed-in admins receive it.
+  const [members, setMembers] = useState([]);
+  // A nickname that isn't on the roster yet, waiting for gender and skill
+  // level before it registers as a guest: { eventId, nickname }.
+  const [newcomer, setNewcomer] = useState(null);
+  // The server's "Are you …?" suggestions for what a visitor has typed.
+  const [nicknameMatches, setNicknameMatches] = useState({ query: '', matches: [] });
   // The last event this admin created, so the screen can open it.
   const [createdId, setCreatedId] = useState(null);
   const [registrations, setRegistrations] = useState(() => readStored(REGISTRATIONS_KEY, {}));
@@ -143,6 +150,7 @@ export function useLiveTournament() {
           writePin(pinRef.current);
           setAuthError(null);
         } else {
+          setMembers([]);
           pinRef.current = null;
           writePin(null);
           if (msg.reason !== 'signed-out') setAuthError(AUTH_ERRORS[msg.reason] ?? null);
@@ -155,7 +163,17 @@ export function useLiveTournament() {
         select(msg.eventId);
         setCreatedId(msg.eventId);
       },
+      members(msg) {
+        setMembers(msg.members);
+      },
+      nicknameMatches(msg) {
+        setNicknameMatches({ query: msg.query, matches: msg.matches });
+      },
+      registerDetails(msg) {
+        setNewcomer({ eventId: msg.eventId, nickname: msg.nickname });
+      },
       registered(msg) {
+        setNewcomer(null);
         setRegistrations((prev) => {
           const next = { ...prev, [msg.eventId]: { playerId: msg.playerId, name: msg.name } };
           writeStored(REGISTRATIONS_KEY, next);
@@ -200,6 +218,7 @@ export function useLiveTournament() {
         isOrganizerRef.current = false;
         setIsOrganizer(false);
         setAuthPending(false);
+        setMembers([]);
         if (stopped) return;
         setStatus('offline');
         retryTimer = setTimeout(connect, retryMs);
@@ -234,6 +253,7 @@ export function useLiveTournament() {
     // the screen doesn't briefly show admin pages after Log out.
     isOrganizerRef.current = false;
     setIsOrganizer(false);
+    setMembers([]);
     send({ type: 'lock' });
   }, [send]);
 
@@ -261,8 +281,17 @@ export function useLiveTournament() {
     startEvent: (eventId) => send({ type: 'startEvent', eventId }),
     endEvent: (eventId) => send({ type: 'endEvent', eventId }),
     reopenEvent: (eventId) => send({ type: 'reopenEvent', eventId }),
-    register: (nickname, skill) => forCurrent('register', { nickname, skill }),
+    // `details` ({ gender, skill }) only for a nickname that isn't on the roster.
+    register: (nickname, details) => forCurrent('register', { nickname, details }),
+    newcomerNickname: newcomer && newcomer.eventId === currentEvent?.id ? newcomer.nickname : null,
+    lookupNickname: (query) => send({ type: 'lookupNickname', query }),
+    nicknameMatches,
+    // Admins: add a player by nickname, with `details` for someone new.
+    addPlayer: (nickname, details) => forCurrent('addPlayer', { nickname, details }),
     unregister: (playerId) => forCurrent('unregister', { playerId }),
+    members,
+    addMember: (details, memberType) => send({ type: 'addMember', details, memberType }),
+    updateMember: (memberId, changes) => send({ type: 'updateMember', memberId, changes }),
     // This device's registration for the current event, if it still exists.
     myRegistration: mine && state?.players[mine.playerId] ? mine : null,
     organizer: { isOrganizer, authPending, authError, unlock, lock },

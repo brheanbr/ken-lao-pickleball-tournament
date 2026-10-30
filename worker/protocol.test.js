@@ -51,13 +51,14 @@ function stateWith(count, events = [event('e', 'live')]) {
 }
 
 describe('signing in', () => {
-  it('unlocks the admin with the right passcode and sends them every event', () => {
+  it('unlocks the admin with the right passcode and sends them every event and the roster', () => {
     const events = [event('d', 'draft'), event('l', 'live')];
     const result = send({ type: 'auth', pin: PIN }, { events });
     expect(result.session.isOrganizer).toBe(true);
     expect(result.replies).toEqual([
       { type: 'auth', ok: true },
       { type: 'events', events },
+      { type: 'members', members: [] },
     ]);
   });
 
@@ -206,9 +207,9 @@ describe('admin changes to an event', () => {
 describe('registration', () => {
   const events = [event('e', 'live')];
 
-  it('lets anyone register a nickname and skill level on a live event', () => {
+  it('lets anyone register a new nickname on a live event, joining as a guest', () => {
     const result = send(
-      { type: 'register', eventId: 'e', nickname: ' Gwen ', skill: 'Advanced' },
+      { type: 'register', eventId: 'e', nickname: ' Gwen ', details: { gender: 'Female', skill: 'Advanced' } },
       { events, state: initialState }
     );
     expect(result.state.players['new-id']).toMatchObject({
@@ -217,12 +218,17 @@ describe('registration', () => {
       registered: true,
     });
     expect(result.broadcastState).toBe(true);
-    expect(result.replies).toEqual([{ type: 'registered', eventId: 'e', playerId: 'new-id', name: 'Gwen' }]);
+    expect(result.replies).toEqual([
+      { type: 'registered', eventId: 'e', playerId: 'new-id', name: 'Gwen', memberType: 'guest' },
+    ]);
   });
 
   it('uses Intermediate when no valid skill level is given', () => {
     for (const skill of [undefined, 'Pro']) {
-      const result = send({ type: 'register', eventId: 'e', nickname: 'Gwen', skill }, { events, state: initialState });
+      const result = send(
+        { type: 'register', eventId: 'e', nickname: 'Gwen', details: { gender: 'Female', skill } },
+        { events, state: initialState }
+      );
       expect(result.state.players['new-id'].skill).toBe('Intermediate');
     }
   });
@@ -270,6 +276,158 @@ describe('registration', () => {
     expect(viewer.replies[0].message).toMatch(/admin/);
     const admin = send({ type: 'unregister', eventId: 'e', playerId: '5' }, { events, state, session: ADMIN });
     expect(admin.state.players['5']).toBeUndefined();
+  });
+});
+
+describe('members and guests', () => {
+  const ANA = { name: 'Ana Reyes', gender: 'Female', skill: 'Advanced' };
+
+  it('lets only admins add or change people', () => {
+    for (const msg of [
+      { type: 'addMember', details: ANA, memberType: 'member' },
+      { type: 'updateMember', memberId: 'a', changes: { active: false } },
+    ]) {
+      const result = send(msg);
+      expect(result.replies[0].message).toMatch(/Only the admin/);
+      expect(result.broadcastMembers).toBe(false);
+    }
+  });
+
+  it('adds and updates people, telling the admins', () => {
+    let result = send({ type: 'addMember', details: ANA, memberType: 'guest' }, { session: ADMIN });
+    expect(result.broadcastMembers).toBe(true);
+    expect(result.members[0]).toMatchObject({ id: 'new-id', name: 'Ana Reyes', type: 'guest', active: true });
+
+    result = send(
+      { type: 'updateMember', memberId: 'new-id', changes: { type: 'member' } },
+      { session: ADMIN, members: result.members }
+    );
+    expect(result.members[0].type).toBe('member');
+  });
+
+  it('reports a problem to the admin without changing the list', () => {
+    const members = send({ type: 'addMember', details: ANA, memberType: 'member' }, { session: ADMIN }).members;
+    const result = send({ type: 'addMember', details: ANA, memberType: 'guest' }, { session: ADMIN, members });
+    expect(result.members).toBe(members);
+    expect(result.broadcastMembers).toBe(false);
+    expect(result.replies[0].message).toMatch(/already on the list/);
+  });
+
+  it('sends the list to admins when they sign in, never to viewers', () => {
+    const members = [{ id: 'a', ...ANA, type: 'member', active: true }];
+    const admin = send({ type: 'auth', pin: PIN }, { members });
+    expect(admin.replies).toContainEqual({ type: 'members', members });
+    const wrong = send({ type: 'auth', pin: 'nope' }, { members });
+    expect(wrong.replies.some((r) => r.type === 'members')).toBe(false);
+  });
+});
+
+describe('registering against the members and guests list', () => {
+  const live = [event('e', 'live')];
+  const ANA = { id: 'ana', name: 'Ana Reyes', gender: 'Female', skill: 'Advanced', type: 'member', active: true };
+  const register = (msg, members = [ANA]) =>
+    send({ type: 'register', eventId: 'e', ...msg }, { events: live, state: initialState, members });
+
+  it('registers a listed nickname as that person, with their skill level', () => {
+    const result = register({ nickname: 'ana reyes', details: { skill: 'Beginner' } });
+    expect(Object.values(result.state.players)[0]).toMatchObject({
+      name: 'Ana Reyes',
+      skill: 'Advanced',
+      memberId: 'ana',
+      registered: true,
+    });
+    expect(result.replies).toContainEqual(expect.objectContaining({ type: 'registered', memberType: 'member' }));
+    expect(result.broadcastMembers).toBe(false);
+  });
+
+  it('makes an inactive person active again', () => {
+    const result = register({ nickname: 'Ana Reyes' }, [{ ...ANA, active: false }]);
+    expect(result.members[0].active).toBe(true);
+    expect(result.broadcastMembers).toBe(true);
+  });
+
+  it('asks a new nickname for details before adding them as a guest', () => {
+    let result = register({ nickname: ' Newbie ' });
+    expect(result.replies).toEqual([{ type: 'registerDetails', eventId: 'e', nickname: 'Newbie' }]);
+    expect(result.state).toBe(initialState);
+
+    result = register({ nickname: 'Newbie', details: { gender: 'Nope', skill: 'Advanced' } });
+    expect(result.replies[0].message).toMatch(/gender/);
+
+    result = register({ nickname: 'Newbie', details: { gender: 'Other', skill: 'Beginner' } });
+    expect(result.members[1]).toMatchObject({ id: 'new-id', name: 'Newbie', type: 'guest', gender: 'Other', skill: 'Beginner', active: true });
+    expect(result.state.players['new-id']).toMatchObject({ name: 'Newbie', skill: 'Beginner', memberId: 'new-id' });
+    expect(result.broadcastMembers).toBe(true);
+  });
+});
+
+describe('nickname suggestions and admins adding players', () => {
+  const live = [event('e', 'live')];
+  const ANA = { id: 'ana', name: 'Ana Reyes', gender: 'Female', skill: 'Advanced', type: 'member', active: true };
+  const BO = { id: 'bo', name: 'Bo Cruz', gender: 'Male', skill: 'Beginner', type: 'guest', active: false };
+
+  it('suggests nicknames to anyone, sharing only the nickname and member or guest', () => {
+    const result = send({ type: 'lookupNickname', query: ' re ' }, { members: [ANA, BO] });
+    expect(result.replies).toEqual([
+      { type: 'nicknameMatches', query: 're', matches: [{ name: 'Ana Reyes', type: 'member' }] },
+    ]);
+    expect(send({ type: 'lookupNickname', query: 'a' }, { members: [ANA] }).replies[0].matches).toEqual([]);
+  });
+
+  it('lets admins add a listed person, linked and with their skill level and badge', () => {
+    const result = send(
+      { type: 'addPlayer', eventId: 'e', nickname: 'bo cruz' },
+      { session: ADMIN, events: live, state: initialState, members: [ANA, BO] }
+    );
+    expect(result.state.players['new-id']).toMatchObject({
+      name: 'Bo Cruz',
+      skill: 'Beginner',
+      memberId: 'bo',
+      memberType: 'guest',
+      registered: false,
+    });
+    expect(result.members[1].active).toBe(true);
+    expect(result.replies).toEqual([]);
+  });
+
+  it('lets admins add someone new as a guest, also to a draft', () => {
+    const result = send(
+      { type: 'addPlayer', eventId: 'd', nickname: 'Cy', details: { gender: 'Other', skill: 'Advanced' } },
+      { session: ADMIN, events: [event('d', 'draft')], state: initialState, members: [] }
+    );
+    expect(result.members[0]).toMatchObject({ name: 'Cy', type: 'guest' });
+    expect(result.state.players['new-id']).toMatchObject({ name: 'Cy', memberType: 'guest', skill: 'Advanced' });
+  });
+
+  it('keeps adding players to admins, and out of ended events', () => {
+    expect(send({ type: 'addPlayer', eventId: 'e', nickname: 'X' }, { events: live, state: initialState }).replies[0].message).toMatch(/Only the admin/);
+    expect(
+      send({ type: 'addPlayer', eventId: 'x', nickname: 'X' }, { session: ADMIN, events: [event('x', 'ended')], state: initialState })
+        .replies[0].message
+    ).toMatch(/ended/);
+  });
+});
+
+describe('a removed player coming back', () => {
+  it('registers as their old player, so the leaderboard keeps one record', () => {
+    const live = [event('e', 'live')];
+    const ANA = { id: 'ana', name: 'Ana Reyes', gender: 'Female', skill: 'Advanced', type: 'member', active: true };
+    let state = send(
+      { type: 'addPlayer', eventId: 'e', nickname: 'Ana Reyes' },
+      { session: ADMIN, events: live, state: initialState, members: [ANA], newId: 'p1' }
+    ).state;
+    state = send(
+      { type: 'action', eventId: 'e', action: { type: 'REMOVE_PLAYER', playerId: 'p1' } },
+      { session: ADMIN, events: live, state }
+    ).state;
+
+    const result = send(
+      { type: 'register', eventId: 'e', nickname: 'ana' + ' reyes' },
+      { events: live, state, members: [ANA], newId: 'p2' }
+    );
+    expect(Object.keys(result.state.players)).toEqual(['p1']);
+    expect(result.state.players.p1.removed).toBe(false);
+    expect(result.replies).toContainEqual(expect.objectContaining({ type: 'registered', playerId: 'p1' }));
   });
 });
 

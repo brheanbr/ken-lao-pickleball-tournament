@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatEventDate } from '../utils/eventDate';
+import { initials } from '../utils/initials';
 import EventForm from './EventForm';
 import OrganizerLogin from './OrganizerLogin';
 import TopBar from './TopBar';
@@ -10,14 +11,6 @@ const newestFirst = (a, b) => b.startsAt.localeCompare(a.startsAt);
 const PODIUM_ORDER = [1, 0, 2];
 const MEDALS = ['gold', 'silver', 'bronze'];
 const PLACES = ['1st', '2nd', '3rd'];
-
-const initials = (name) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => [...word][0].toUpperCase())
-    .join('');
 
 const winPercent = ({ wins, losses }) =>
   wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0;

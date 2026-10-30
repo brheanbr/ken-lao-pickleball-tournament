@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PLAYERS_PER_MATCH } from '../constants/skillLevels';
+import { optionLabel } from './PlayerName';
 
 const EMPTY_SLOTS = Array(PLAYERS_PER_MATCH).fill('');
 
@@ -49,7 +50,7 @@ export default function MatchupEditor({
       <option value="">Select player…</option>
       {candidates.map((p) => (
         <option key={p.id} value={p.id}>
-          {p.name} · {p.skill}
+          {optionLabel(p)}
         </option>
       ))}
     </select>

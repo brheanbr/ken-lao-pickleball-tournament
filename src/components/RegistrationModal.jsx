@@ -1,14 +1,25 @@
 import { useEffect, useState } from 'react';
 import { SKILL_LEVELS } from '../constants/skillLevels';
+import { GENDERS, MAX_NICKNAME } from '../constants/members';
 import { gamesPlayed } from '../utils/matchmaking';
+import { MIN_LOOKUP } from '../utils/nicknames';
+import Choice from './Choice';
+import MemberBadge from './MemberBadge';
 import ConfirmDialog from './ConfirmDialog';
 
-const MAX_NICKNAME = 24;
 const DEFAULT_SKILL = 'Intermediate';
+// How long typing pauses before asking the server who matches.
+const LOOKUP_DELAY_MS = 250;
 
 /**
- * Lets visitors sign up for the live event with just a nickname while there
- * are open slots, and shows who's registered.
+ * Lets visitors sign up for the live event while there are open slots, and
+ * shows who's registered.
+ *
+ * Visitors enter their nickname. As they type, people on the members and
+ * guests list who match are offered ("Are you …?"); confirming registers them
+ * as that person. A nickname that isn't on the list is asked for a gender and
+ * skill level (`newcomerNickname`), then registers and joins the list as a
+ * guest. `nicknameMatches` are the server's suggestions for `onLookup`.
  *
  * Anyone can delete a registration that was made here (not one an admin
  * added), as long as that player hasn't played yet and isn't on court; the
@@ -21,22 +32,42 @@ export default function RegistrationModal({
   myRegistration,
   isOrganizer,
   notice,
+  newcomerNickname = null,
+  nicknameMatches = null,
+  onLookup = () => {},
   onRegister,
   onUnregister,
   onClose,
 }) {
   const [nickname, setNickname] = useState('');
+  const [gender, setGender] = useState('');
   const [skill, setSkill] = useState(DEFAULT_SKILL);
   const [confirmingId, setConfirmingId] = useState(null);
   const slotsLeft = Math.max(0, event.capacity - players.length);
   const full = slotsLeft === 0;
-  const trimmed = nickname.trim();
+  const trimmed = nickname.trim().replace(/\s+/g, ' ');
   const taken = players.some((p) => p.name.toLowerCase() === trimmed.toLowerCase());
-  const canRegister = !full && trimmed && !taken;
+  // Asking for details only while the nickname is still the new one.
+  const isNewcomer =
+    Boolean(newcomerNickname) && newcomerNickname.toLowerCase() === trimmed.toLowerCase();
+  const canRegister = !full && trimmed && !taken && (!isNewcomer || gender);
+  // Suggestions for exactly what's typed now, leaving out who's already in.
+  const registered = new Set(players.map((p) => p.name.toLowerCase()));
+  const suggestions =
+    !full && !isNewcomer && nicknameMatches?.query.toLowerCase() === trimmed.toLowerCase()
+      ? nicknameMatches.matches.filter((m) => !registered.has(m.name.toLowerCase()))
+      : [];
+
+  useEffect(() => {
+    if (full || trimmed.length < MIN_LOOKUP) return undefined;
+    const timer = setTimeout(() => onLookup(trimmed), LOOKUP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [trimmed, full]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clear the form once this device's registration comes through.
   useEffect(() => {
     setNickname('');
+    setGender('');
     setSkill(DEFAULT_SKILL);
   }, [myRegistration?.playerId]);
 
@@ -46,13 +77,15 @@ export default function RegistrationModal({
 
   function handleSubmit(e) {
     e?.preventDefault();
-    if (canRegister) onRegister(trimmed, skill);
+    if (!canRegister) return;
+    if (isNewcomer) onRegister(trimmed, { gender, skill });
+    else onRegister(trimmed);
   }
 
   return (
     <ConfirmDialog
       title={`Register for ${event.name}`}
-      confirmLabel="Register"
+      confirmLabel={isNewcomer ? 'Register as guest' : 'Register'}
       cancelLabel="Close"
       confirmDisabled={!canRegister}
       focusConfirm={false}
@@ -82,20 +115,42 @@ export default function RegistrationModal({
             onChange={(e) => setNickname(e.target.value)}
             maxLength={MAX_NICKNAME}
             disabled={full}
-            placeholder={full ? 'No slots left' : 'What should we call you?'}
+            placeholder={full ? 'No slots left' : 'Your nickname'}
+            autoComplete="nickname"
             autoFocus
           />
         </label>
-        <label>
-          Skill level
-          <select value={skill} onChange={(e) => setSkill(e.target.value)} disabled={full}>
-            {SKILL_LEVELS.map((level) => (
-              <option key={level} value={level}>
-                {level}
-              </option>
+        {suggestions.length > 0 && (
+          <ul className="suggestions" aria-label="Are you one of these?">
+            {suggestions.map((match) => (
+              <li key={match.name}>
+                <span className="suggestion-text">
+                  Are you <strong>{match.name}</strong>?
+                  <MemberBadge type={match.type} />
+                </span>
+                <button type="button" className="small" onClick={() => onRegister(match.name)}>
+                  Yes, that&apos;s me
+                </button>
+              </li>
             ))}
-          </select>
-        </label>
+          </ul>
+        )}
+        {isNewcomer ? (
+          <div className="newcomer">
+            <p className="newcomer-title">Welcome, {trimmed}!</p>
+            <p className="dialog-note">
+              You&apos;re new here. Tell us a little about you and you&apos;ll join as a guest.
+            </p>
+            <Choice label="Gender" options={GENDERS} value={gender} onChange={setGender} />
+            <Choice label="Skill level" options={SKILL_LEVELS} value={skill} onChange={setSkill} />
+          </div>
+        ) : (
+          !full && (
+            <p className="form-hint">
+              Members and guests: use the nickname you&apos;re listed under.
+            </p>
+          )
+        )}
         {taken && <p className="hint">“{trimmed}” is already registered. Try another nickname.</p>}
         {notice && <p className="hint">{notice}</p>}
       </form>
@@ -125,8 +180,9 @@ export default function RegistrationModal({
                 </li>
               ) : (
                 <li key={player.id}>
-                  <span>
+                  <span className="registration-name">
                     {player.name}
+                    <MemberBadge type={player.memberType} />
                     {myRegistration?.playerId === player.id && <span className="you"> (you)</span>}
                   </span>
                   {canDelete(player) && (

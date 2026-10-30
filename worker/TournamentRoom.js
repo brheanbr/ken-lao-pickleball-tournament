@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
 import { migrateLegacy, summarize, visibleEvents } from './events.js';
+import { syncPlayerTypes } from './members.js';
 import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
 
 const VIEWER = { isOrganizer: false, eventId: null };
@@ -11,8 +12,9 @@ const VIEWER = { isOrganizer: false, eventId: null };
  * list of events it may see, and the game state of the one event it is
  * watching. Admin changes are applied here and sent on.
  *
- * Storage: `events` (the list) and `event:<id>` (each event's game state,
- * loaded only when needed).
+ * Storage: `events` (the list), `event:<id>` (each event's game state,
+ * loaded only when needed) and `members` (the admins' roster of members and
+ * guests, sent to signed-in admins only).
  *
  * Uses the hibernation API, so the object can sleep between messages while
  * sockets stay open: idle viewers cost almost nothing.
@@ -27,6 +29,7 @@ export class TournamentRoom extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.events = (await ctx.storage.get('events')) ?? (await this.migrate());
       await this.addMissingResults();
+      this.members = (await ctx.storage.get('members')) ?? [];
     });
   }
 
@@ -92,6 +95,7 @@ export class TournamentRoom extends DurableObject {
       message: text,
       session,
       events: this.events,
+      members: this.members,
       eventId,
       state,
       pin: this.env.ORGANIZER_PIN,
@@ -108,6 +112,10 @@ export class TournamentRoom extends DurableObject {
       this.events = result.events;
       await this.ctx.storage.put('events', this.events);
     }
+    if (result.members !== this.members) {
+      this.members = result.members;
+      await this.ctx.storage.put('members', this.members);
+    }
     if (result.eventId && result.state && result.state !== state) {
       this.states.set(result.eventId, result.state);
       await this.ctx.storage.put(`event:${result.eventId}`, result.state);
@@ -116,6 +124,31 @@ export class TournamentRoom extends DurableObject {
     for (const reply of result.replies) ws.send(JSON.stringify(reply));
     if (result.broadcastEvents) this.broadcastEvents();
     if (result.broadcastState) this.broadcastState(result.eventId, result.state);
+    if (result.broadcastMembers) {
+      this.broadcastMembers();
+      await this.syncLiveBadges();
+    }
+  }
+
+  // Moving someone between members and guests updates their badge in the
+  // live event too.
+  async syncLiveBadges() {
+    const live = this.events.find((e) => e.status === 'live');
+    const state = live && (await this.loadState(live.id));
+    if (!state) return;
+    const synced = syncPlayerTypes(state, this.members);
+    if (synced === state) return;
+    this.states.set(live.id, synced);
+    await this.ctx.storage.put(`event:${live.id}`, synced);
+    this.broadcastState(live.id, synced);
+  }
+
+  // The roster has names and genders, so only signed-in admins get it.
+  broadcastMembers() {
+    const message = { type: 'members', members: this.members };
+    for (const socket of this.ctx.getWebSockets()) {
+      if ((socket.deserializeAttachment() ?? VIEWER).isOrganizer) send(socket, message);
+    }
   }
 
   webSocketClose(ws, code) {

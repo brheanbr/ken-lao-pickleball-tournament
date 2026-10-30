@@ -1,5 +1,6 @@
 import { SKILL_LEVELS } from '../src/constants/skillLevels.js';
 import { pointDiff, rankPlayers } from '../src/utils/leaderboard.js';
+import { MAX_NICKNAME } from '../src/constants/members.js';
 
 /**
  * The rules for events: their details, who can see them, starting and ending
@@ -14,7 +15,7 @@ export const MIN_CAPACITY = 4;
 export const MAX_CAPACITY = 500;
 export const MAX_NAME = 80;
 export const MAX_LOCATION = 120;
-export const MAX_NICKNAME = 24;
+export { MAX_NICKNAME };
 // The level a registration gets if none (or an unknown one) is chosen.
 export const REGISTERED_SKILL = 'Intermediate';
 

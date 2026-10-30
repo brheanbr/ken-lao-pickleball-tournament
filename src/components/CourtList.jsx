@@ -11,6 +11,7 @@ export default function CourtList({
   onFinish,
   onChangeMatchup,
   onRemove,
+  onStop,
   onAdd,
 }) {
   if (courts.length === 0 && !canEdit) {
@@ -32,6 +33,7 @@ export default function CourtList({
           onFinish={(scores) => onFinish(court.id, scores)}
           onChangeMatchup={(playerIds) => onChangeMatchup(court.id, playerIds)}
           onRemove={() => onRemove(court.id)}
+          onStop={onStop ? () => onStop(court.id) : null}
         />
       ))}
       {canEdit && (

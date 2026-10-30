@@ -66,6 +66,45 @@ describe('AddPlayerForm', () => {
   });
 });
 
+describe('AddPlayerForm with the members and guests list', () => {
+  const MEMBERS = [
+    { id: 'a', name: 'Ana Reyes', gender: 'Female', skill: 'Advanced', type: 'member', active: true },
+    { id: 'b', name: 'Bo Cruz', gender: 'Male', skill: 'Beginner', type: 'guest', active: true },
+  ];
+
+  it('offers matching people and adds the one picked', async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn();
+    render(<AddPlayerForm onAdd={onAdd} members={MEMBERS} taken={['Bo Cruz']} />);
+    await user.type(screen.getByLabelText('Player name'), 'r');
+    const offers = screen.getByRole('list', { name: 'On the members and guests list' });
+    expect(within(offers).getAllByRole('listitem')).toHaveLength(1);
+    await user.click(within(offers).getByRole('button', { name: 'Add' }));
+    expect(onAdd).toHaveBeenCalledWith('Ana Reyes', null);
+    expect(screen.getByLabelText('Player name').value).toBe('');
+  });
+
+  it('asks a new nickname for gender and skill level', async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn();
+    render(<AddPlayerForm onAdd={onAdd} members={MEMBERS} />);
+    await user.type(screen.getByLabelText('Player name'), 'Zed');
+    const button = screen.getByRole('button', { name: 'Add to Queue' });
+    expect(button.disabled).toBe(true);
+    await user.click(screen.getByLabelText('Other'));
+    await user.click(button);
+    expect(onAdd).toHaveBeenCalledWith('Zed', { gender: 'Other', skill: 'Intermediate' });
+  });
+
+  it("won't add someone already in the event", async () => {
+    const user = userEvent.setup();
+    render(<AddPlayerForm onAdd={() => {}} members={MEMBERS} taken={['Bo Cruz']} />);
+    await user.type(screen.getByLabelText('Player name'), 'bo cruz');
+    expect(screen.getByText('“bo cruz” is already in this event.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add to Queue' }).disabled).toBe(true);
+  });
+});
+
 describe('RegistrationModal', () => {
   function stateWith(names, registered = true) {
     let state = initialState;
@@ -95,16 +134,60 @@ describe('RegistrationModal', () => {
     return handlers;
   };
 
-  it('registers a nickname and skill level, and shows the slots left', async () => {
+  it('registers a nickname on the list straight away, and shows the slots left', async () => {
     const user = userEvent.setup();
     const { onRegister } = renderModal(stateWith(['Gwen']));
     expect(screen.getByText(/slots left of/).textContent).toMatch(/3 slots left of 4/);
+    expect(screen.queryByText('Gender')).toBeNull();
 
-    expect(screen.getByLabelText('Skill level').value).toBe('Intermediate');
     await user.type(screen.getByLabelText('Nickname'), '  Frank ');
-    await user.selectOptions(screen.getByLabelText('Skill level'), 'Advanced');
     await user.click(screen.getByRole('button', { name: 'Register' }));
-    expect(onRegister).toHaveBeenCalledWith('Frank', 'Advanced');
+    expect(onRegister).toHaveBeenCalledWith('Frank');
+  });
+
+  it('asks a new nickname for gender and skill level, then registers them as a guest', async () => {
+    const user = userEvent.setup();
+    const { onRegister } = renderModal(stateWith(['Gwen']), { newcomerNickname: 'Frank' });
+    await user.type(screen.getByLabelText('Nickname'), 'frank');
+    expect(screen.getByText('Welcome, frank!')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Register as guest' });
+    expect(button.disabled).toBe(true);
+
+    await user.click(screen.getByLabelText('Male'));
+    await user.click(screen.getByLabelText('Advanced'));
+    await user.click(button);
+    expect(onRegister).toHaveBeenCalledWith('frank', { gender: 'Male', skill: 'Advanced' });
+
+    // Changing the nickname goes back to looking it up.
+    await user.type(screen.getByLabelText('Nickname'), 'y');
+    expect(screen.queryByText(/Welcome/)).toBeNull();
+  });
+
+  it('offers listed people as you type, and registers the one you confirm', async () => {
+    const user = userEvent.setup();
+    const onLookup = vi.fn();
+    const props = { onLookup, nicknameMatches: { query: 'an', matches: [{ name: 'Ana Reyes', type: 'member' }, { name: 'Gwen Anders', type: 'guest' }] } };
+    const { onRegister } = renderModal(stateWith(['Gwen Anders']), props);
+    await user.type(screen.getByLabelText('Nickname'), 'an');
+    await vi.waitFor(() => expect(onLookup).toHaveBeenCalledWith('an'));
+
+    // Gwen is already registered, so only Ana is offered.
+    const offers = screen.getByRole('list', { name: 'Are you one of these?' });
+    expect(within(offers).getAllByRole('listitem')).toHaveLength(1);
+    expect(offers.textContent).toContain('Are you Ana Reyes?Member');
+    await user.click(within(offers).getByRole('button', { name: "Yes, that's me" }));
+    expect(onRegister).toHaveBeenCalledWith('Ana Reyes');
+  });
+
+  it('tags registrations as Member or Guest', () => {
+    let state = initialState;
+    for (const [id, name, memberType] of [['1', 'Ana', 'member'], ['2', 'Bo', 'guest']]) {
+      state = tournamentReducer(state, { type: 'ADD_PLAYER', player: { id, name, skill: 'Beginner', registered: true, memberType } });
+    }
+    renderModal(state);
+    const list = screen.getByRole('heading', { name: /Registered/ }).parentElement;
+    expect(within(list).getByText('Ana').parentElement.textContent).toContain('Member');
+    expect(within(list).getByText('Bo').parentElement.textContent).toContain('Guest');
   });
 
   it('rejects a nickname that is already registered', async () => {

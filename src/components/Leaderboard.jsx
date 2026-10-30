@@ -1,6 +1,8 @@
 import { gamesPlayed } from '../utils/matchmaking';
 import { pointDiff, rankPlayers, winRate } from '../utils/leaderboard';
 import SkillBadge from './SkillBadge';
+import MemberBadge from './MemberBadge';
+import { isGuest } from './PlayerName';
 
 const PODIUM = [
   { medal: 'gold', label: '1st place' },
@@ -48,6 +50,7 @@ export default function Leaderboard({ players, heldIds = [] }) {
                   <span className="name-cell">
                     <span className="name-line">
                       <span className="name-text">{player.name}</span>
+                      {isGuest(player) && <MemberBadge type="guest" />}
                       <StatusBadge player={player} heldIds={heldIds} />
                     </span>
                     {/* On phones the badge takes the level word's place, so the

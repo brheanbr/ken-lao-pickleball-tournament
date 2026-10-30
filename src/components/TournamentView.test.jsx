@@ -199,7 +199,7 @@ describe('TournamentView', () => {
     await teamUp();
     await addPlayer(user, 'Kat');
     await addPlayer(user, 'Leo');
-    const courts = screen.getByRole('heading', { name: 'Courts' }).parentElement;
+    const courts = screen.getByRole('heading', { name: 'Courts' }).closest('section');
     expect(within(courts).getByText('Gwen & Frank')).toBeTruthy();
     expect(within(courts).getByText('🤝 Team-up')).toBeTruthy();
   });
@@ -260,6 +260,120 @@ describe('TournamentView', () => {
     render(<LocalEvent canEdit={false} initial={state} />);
     const history = screen.getByRole('heading', { name: /Match History/ }).parentElement;
     expect(within(history).getAllByText('🤝 Team-up')).toHaveLength(1);
+  });
+
+  it('tags guests in every panel', async () => {
+    const user = userEvent.setup();
+    let state = initialState;
+    for (const [id, memberType] of [['1', 'guest'], ['2', 'member'], ['3', undefined], ['4', undefined], ['5', 'guest']]) {
+      state = tournamentReducer(state, {
+        type: 'ADD_PLAYER',
+        player: { id, name: `P${id}`, skill: 'Beginner', memberType },
+      });
+    }
+    render(<LocalEvent initial={state} />);
+    const panel = (name) => screen.getByRole('heading', { name }).closest('section');
+    const guestTags = (el) => within(el).queryAllByText('Guest').length;
+
+    // P1 is on court 1, P5 waits in Up Next; both show on the leaderboard.
+    expect(guestTags(panel('Courts'))).toBe(1);
+    expect(guestTags(panel(/Up Next/))).toBeGreaterThan(0);
+    expect(guestTags(panel('Leaderboard'))).toBe(2);
+    expect(within(panel('Leaderboard')).getByText('P2').parentElement.textContent).not.toContain('Member');
+
+    await user.click(screen.getByRole('button', { name: 'Start Match' }));
+    const [scoreA, scoreB] = screen.getAllByLabelText(/^Score for/);
+    await user.type(scoreA, '11');
+    await user.type(scoreB, '7');
+    await user.click(screen.getByRole('button', { name: 'Record Result' }));
+    const dialog = screen.getByRole('dialog', { name: 'Record this result?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    expect(guestTags(panel(/^Match History/))).toBe(1);
+  });
+
+  it('lets admins turn on auto-start, which starts the next match after a result', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    for (const name of ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9']) await addPlayer(user, name);
+
+    await user.click(screen.getByRole('switch', { name: 'Auto-start next match' }));
+    expect(screen.getByText(/starts as soon as its result is recorded/)).toBeTruthy();
+
+    const court1 = screen.getByRole('heading', { name: 'Court 1' }).closest('.court');
+    await user.click(within(court1).getByRole('button', { name: 'Start Match' }));
+    const [a, b] = within(court1).getAllByLabelText(/^Score for/);
+    await user.type(a, '11');
+    await user.type(b, '4');
+    await user.click(within(court1).getByRole('button', { name: 'Record Result' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+
+    // Court 1's next match is already under way, with a countdown so nobody misses it.
+    const after = screen.getByRole('heading', { name: 'Court 1' }).closest('.court');
+    expect(within(after).getByRole('status').textContent).toContain('Next match starting');
+    expect(within(after).queryByRole('button', { name: 'Start Match' })).toBeNull();
+    expect(within(after).getAllByLabelText(/^Score for/)).toHaveLength(2);
+  });
+
+  it('shows viewers whether auto-start is on, without the switch', () => {
+    render(<LocalEvent canEdit={false} initial={{ ...initialState, autoStart: true }} />);
+    expect(screen.getByText('⚡ Auto-start on')).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('lets admins correct a result from Match History', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    for (const name of ['P1', 'P2', 'P3', 'P4']) await addPlayer(user, name);
+    await user.click(screen.getByRole('button', { name: 'Start Match' }));
+    await user.type(screen.getByLabelText('Score for P1 & P2'), '11');
+    await user.type(screen.getByLabelText('Score for P3 & P4'), '7');
+    await user.click(screen.getByRole('button', { name: 'Record Result' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+
+    await user.click(screen.getByRole('button', { name: 'Edit the result of match 1' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit match 1' });
+    const save = within(dialog).getByRole('button', { name: 'Save result' });
+    expect(save.disabled).toBe(true);
+    await user.clear(within(dialog).getByLabelText('Score for P1 & P2'));
+    await user.type(within(dialog).getByLabelText('Score for P1 & P2'), '7');
+    expect(within(dialog).getByText('Scores can’t be tied.'.replace('’', "'"))).toBeTruthy();
+    await user.clear(within(dialog).getByLabelText('Score for P3 & P4'));
+    await user.type(within(dialog).getByLabelText('Score for P3 & P4'), '11');
+    await user.click(save);
+
+    expect(screen.getByText('7 – 11')).toBeTruthy();
+    expect(screen.getByText('Edited')).toBeTruthy();
+    // P3 now tops the leaderboard.
+    const leaderboard = screen.getByRole('heading', { name: 'Leaderboard' }).closest('section');
+    expect(within(leaderboard).getAllByRole('row')[1].textContent).toContain('P3');
+  });
+
+  it('shows viewers no edit buttons in Match History', () => {
+    const state = {
+      ...initialState,
+      matchHistory: [{ id: 1, courtId: 1, teams: [['A', 'B'], ['C', 'D']], playerIds: ['a', 'b', 'c', 'd'], scores: [11, 3], finishedAt: '2026-10-30T10:00:00Z' }],
+    };
+    render(<LocalEvent canEdit={false} initial={state} />);
+    expect(screen.queryByRole('button', { name: /Edit the result/ })).toBeNull();
+  });
+
+  it('lets admins stop a match in play after confirming', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    for (const name of ['P1', 'P2', 'P3', 'P4']) await addPlayer(user, name);
+    await user.click(screen.getByRole('button', { name: 'Start Match' }));
+
+    await user.click(screen.getByRole('button', { name: 'Stop match' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop the match on Court 1?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Record Result' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Stop match' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Stop match' }));
+    expect(screen.queryByRole('button', { name: 'Record Result' })).toBeNull();
+    const court = screen.getByRole('heading', { name: 'Court 1' }).closest('.court');
+    expect(within(court).getByRole('button', { name: 'Start Match' })).toBeTruthy();
+    expect(within(court).getByText('P1 & P2')).toBeTruthy();
   });
 });
 

@@ -187,6 +187,111 @@ describe('tournamentReducer', () => {
     expect(state.players['4']).toMatchObject({ removed: true, losses: 1, pointsFor: 7 });
   });
 
+  it('brings a removed player back with the same record when they are added again', () => {
+    let state = finishMatch(startMatch(addPlayers(initialState, 5)));
+    state = tournamentReducer(state, { type: 'REMOVE_PLAYER', playerId: '4' });
+    state = tournamentReducer(state, {
+      type: 'ADD_PLAYER',
+      player: { id: 'new', name: 'p4', skill: 'Advanced' },
+    });
+    expect(state.players.new).toBeUndefined();
+    expect(Object.keys(state.players)).toHaveLength(5);
+    expect(state.players['4']).toMatchObject({ removed: false, losses: 1, pointsFor: 7, skill: 'Advanced' });
+    expect(state.queue).toContain('4');
+  });
+
+  it('matches a returning player by their list link before their name', () => {
+    let state = tournamentReducer(initialState, {
+      type: 'ADD_PLAYER',
+      player: { id: '1', name: 'Ana', skill: 'Beginner', memberId: 'm1' },
+    });
+    state = tournamentReducer(state, { type: 'REMOVE_PLAYER', playerId: '1' });
+    // A different person who happens to share the name is someone new.
+    const other = tournamentReducer(state, {
+      type: 'ADD_PLAYER',
+      player: { id: '2', name: 'Ana', skill: 'Beginner', memberId: 'm2' },
+    });
+    expect(other.players['1'].removed).toBe(true);
+    expect(other.players['2']).toBeTruthy();
+    // Renamed on the list since, but the same person.
+    const back = tournamentReducer(state, {
+      type: 'ADD_PLAYER',
+      player: { id: '3', name: 'Ana R', skill: 'Beginner', memberId: 'm1' },
+    });
+    expect(back.players['1']).toMatchObject({ removed: false, name: 'Ana R' });
+    expect(back.players['3']).toBeUndefined();
+  });
+
+  it('brings a returning player in level with those waiting, without catch-up games', () => {
+    // 1-4 play a match while 5 is removed; 5 then comes back.
+    let state = addPlayers(initialState, 5);
+    state = tournamentReducer(state, { type: 'REMOVE_PLAYER', playerId: '5' });
+    state = finishMatch(startMatch(state));
+    state = tournamentReducer(state, { type: 'ADD_PLAYER', player: { id: 'x', name: 'P5', skill: 'Beginner' } });
+    expect(state.players['5'].gamesOffset).toBe(1);
+  });
+
+  it('with auto-start on, starts the next match on the court as soon as a result is recorded', () => {
+    let state = addPlayers(initialState, 8);
+    state = tournamentReducer(state, { type: 'SET_AUTO_START', on: true });
+    // Turning it on doesn't start matchups already waiting.
+    expect(state.courts.every((c) => c.status === 'pending')).toBe(true);
+
+    state = finishMatch(startMatch(state));
+    expect(state.courts[0]).toMatchObject({ status: 'playing', startedAt: FINISHED_AT, autoStarted: true });
+    expect(state.courts[1].status).toBe('pending');
+
+    state = tournamentReducer(state, { type: 'SET_AUTO_START', on: false });
+    state = finishMatch(state);
+    expect(state.courts[0].status).toBe('pending');
+  });
+
+  it('corrects a recorded result, moving the win and the points', () => {
+    // P1 & P2 beat P3 & P4 11-7, but it was really 9-11.
+    let state = finishMatch(startMatch(addPlayers(initialState, 5)));
+    state = tournamentReducer(state, { type: 'EDIT_RESULT', matchId: 1, scores: [9, 11], editedAt: FINISHED_AT });
+    expect(state.players['1']).toMatchObject({ wins: 0, losses: 1, pointsFor: 9, pointsAgainst: 11 });
+    expect(state.players['3']).toMatchObject({ wins: 1, losses: 0, pointsFor: 11, pointsAgainst: 9 });
+    expect(state.matchHistory[0]).toMatchObject({ scores: [9, 11], originalScores: [11, 7], editedAt: FINISHED_AT });
+
+    // A second correction keeps the first recorded scores.
+    state = tournamentReducer(state, { type: 'EDIT_RESULT', matchId: 1, scores: [11, 5] });
+    expect(state.players['1']).toMatchObject({ wins: 1, losses: 0, pointsFor: 11, pointsAgainst: 5 });
+    expect(state.matchHistory[0].originalScores).toEqual([11, 7]);
+  });
+
+  it('ignores corrections that are tied, unchanged or for unknown matches', () => {
+    const state = finishMatch(startMatch(addPlayers(initialState, 4)));
+    for (const action of [
+      { matchId: 1, scores: [8, 8] },
+      { matchId: 1, scores: [11, 7] },
+      { matchId: 9, scores: [11, 2] },
+    ]) {
+      expect(tournamentReducer(state, { type: 'EDIT_RESULT', ...action })).toEqual(state);
+    }
+  });
+
+  it('stops a match in play without a result, back to Next up with the same players', () => {
+    const playing = startMatch(addPlayers(initialState, 5));
+    const stopped = tournamentReducer(playing, { type: 'STOP_MATCH', courtId: 1 });
+    expect(stopped.courts[0]).toMatchObject({
+      playerIds: playing.courts[0].playerIds,
+      status: 'pending',
+      startedAt: null,
+    });
+    expect(stopped.players).toEqual(playing.players);
+    expect(stopped.matchHistory).toEqual([]);
+
+    // Now the court can be removed: its players go to the front of Up Next,
+    // so the open court 2 calls them up next.
+    const removed = tournamentReducer(stopped, { type: 'REMOVE_COURT', courtId: 1 });
+    expect(removed.courts.map((c) => c.id)).toEqual([2]);
+    expect(removed.courts[0].playerIds).toEqual(playing.courts[0].playerIds);
+
+    // Only a match in play can be stopped.
+    expect(tournamentReducer(stopped, { type: 'STOP_MATCH', courtId: 1 })).toEqual(stopped);
+  });
+
   it('never calls up a removed player', () => {
     let state = addPlayers(initialState, 3);
     state = tournamentReducer(state, { type: 'REMOVE_PLAYER', playerId: '1' });

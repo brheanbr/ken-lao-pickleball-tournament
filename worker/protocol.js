@@ -1,4 +1,4 @@
-import { newEventState, tournamentReducer } from '../src/state/tournamentReducer.js';
+import { newEventState, returningPlayer, tournamentReducer } from '../src/state/tournamentReducer.js';
 import { DEFAULT_WEIGHTS, MATCH_MODES } from '../src/utils/matchmaking.js';
 import {
   registeredSkill,
@@ -16,6 +16,8 @@ import {
   validateNickname,
   visibleEvents,
 } from './events.js';
+import { addPerson, findByName, updatePerson } from './members.js';
+import { matchPeople, MIN_LOOKUP } from '../src/utils/nicknames.js';
 
 // After this many wrong passcodes within the window, all passcode attempts
 // are refused until the window ends.
@@ -41,7 +43,7 @@ export function parseWeights(text) {
 
 // Messages that work on one event's game state, which the Durable Object
 // loads before calling handleMessage.
-const EVENT_MESSAGES = new Set(['subscribe', 'action', 'register', 'unregister', 'endEvent']);
+const EVENT_MESSAGES = new Set(['subscribe', 'action', 'register', 'addPlayer', 'unregister', 'endEvent']);
 
 /** The event whose game state a message needs, if any. */
 export function targetEventId(message) {
@@ -58,25 +60,29 @@ export function targetEventId(message) {
  * a thin wrapper that loads and stores state and does the sending.
  *
  * Inputs: the raw message; this connection's session ({ isOrganizer, eventId });
- * the list of events; the target event's id and game state (see
- * targetEventId); and the passcode, clock, failure count, matchmaking seed
- * and weights, and an id for a newly created event or registration.
+ * the list of events; the roster of members and guests; the target event's id
+ * and game state (see targetEventId); and the passcode, clock, failure count,
+ * matchmaking seed and weights, and an id for a newly created event,
+ * registration or person.
  *
- * Returns the new session, failures, events and game state, replies to the
- * sender, and whether every connection needs the events list
- * (broadcastEvents) or the event's subscribers need its state (broadcastState).
+ * Returns the new session, failures, events, roster and game state, replies to
+ * the sender, and whether every connection needs the events list
+ * (broadcastEvents), the event's subscribers need its state (broadcastState),
+ * or the signed-in admins need the roster (broadcastMembers).
  */
 export function handleMessage(input) {
-  const { message, session, events, eventId, state, failures } = input;
+  const { message, session, events, members = [], eventId, state, failures } = input;
   const result = {
     session,
     failures,
     events,
+    members,
     eventId,
     state,
     replies: [],
     broadcastEvents: false,
     broadcastState: false,
+    broadcastMembers: false,
   };
 
   let msg;
@@ -94,7 +100,17 @@ export function handleMessage(input) {
   return handler(result, msg, input);
 }
 
-const ADMIN_ONLY = new Set(['action', 'createEvent', 'updateEvent', 'startEvent', 'endEvent', 'reopenEvent']);
+const ADMIN_ONLY = new Set([
+  'action',
+  'createEvent',
+  'updateEvent',
+  'startEvent',
+  'endEvent',
+  'reopenEvent',
+  'addMember',
+  'updateMember',
+  'addPlayer',
+]);
 
 const HANDLERS = {
   auth: (result, msg, { pin, now }) => authenticate(result, msg.pin, pin, now),
@@ -137,25 +153,33 @@ const HANDLERS = {
     return applyAction(result, { ...msg.action, match: { seed, weights } });
   },
 
-  register: (result, msg, { seed, weights, newId }) => {
+  // Visitors register themselves while the event is live (see joinEvent).
+  register: (result, msg, input) => {
     const event = findEvent(result.events, msg.eventId);
     if (event?.status !== 'live' || !result.state) {
       return reply(result, error('Registration is only open while the event is live.'));
     }
-    if (isFull(result.state, event.capacity)) {
-      return reply(result, error(fullMessage(result.state, event.capacity)));
-    }
-    const nickname = validateNickname(result.state, msg.nickname);
-    if (nickname.error) return reply(result, error(nickname.error));
+    return joinEvent(result, msg, input, event, { registered: true });
+  },
 
-    const player = {
-      id: newId,
-      name: nickname.name,
-      skill: registeredSkill(msg.skill),
-      registered: true,
-    };
-    const next = applyAction(result, { type: 'ADD_PLAYER', player, match: { seed, weights } });
-    return reply(next, { type: 'registered', eventId: msg.eventId, playerId: newId, name: player.name });
+  // Admins add players to a draft or live event the same way.
+  addPlayer: (result, msg, input) => {
+    const event = findEvent(result.events, msg.eventId);
+    if (!isWritable(event) || !result.state) {
+      return reply(result, error('This event has ended, so it can no longer be changed.'));
+    }
+    return joinEvent(result, msg, input, event, { registered: false });
+  },
+
+  // "Are you …?" suggestions while a visitor types their nickname. Only
+  // nicknames and member / guest go out; the rest of the list stays private.
+  lookupNickname: (result, msg) => {
+    const query = String(msg.query ?? '').trim();
+    const matches =
+      query.length >= MIN_LOOKUP
+        ? matchPeople(result.members, query).map(({ name, type }) => ({ name, type }))
+        : [];
+    return reply(result, { type: 'nicknameMatches', query, matches });
   },
 
   unregister: (result, msg, { seed, weights }) => {
@@ -202,7 +226,69 @@ const HANDLERS = {
   // Ending saves the final results with the event (see summarize).
   endEvent: (result, msg, { now }) =>
     changeEvents(result, endEvent(result.events, msg.eventId, now, result.state)),
+
+  addMember: (result, msg, { now, newId }) =>
+    changeMembers(result, addPerson(result.members, msg.details, msg.memberType, { id: newId, now })),
+  updateMember: (result, msg, { now }) =>
+    changeMembers(result, updatePerson(result.members, msg.memberId, msg.changes, now)),
 };
+
+function changeMembers(result, change) {
+  if (change.error) return reply(result, error(change.error));
+  return { ...result, members: change.members, broadcastMembers: true };
+}
+
+/**
+ * Puts someone in an event by nickname. A nickname on the members and guests
+ * list joins as that person, with their saved skill level (and becomes active
+ * again). A new nickname first gets a registerDetails reply asking for gender
+ * and skill level; sent again with `details`, it joins the list as a guest.
+ * Players are linked to their person (memberId) for overall rankings.
+ */
+function joinEvent(result, msg, { seed, weights, newId, now }, event, { registered }) {
+  if (isFull(result.state, event.capacity)) {
+    return reply(result, error(fullMessage(result.state, event.capacity)));
+  }
+  const nickname = validateNickname(result.state, msg.nickname);
+  if (nickname.error) return reply(result, error(nickname.error));
+
+  let { members } = result;
+  let person = findByName(members, nickname.name);
+  if (!person) {
+    if (!msg.details) {
+      return reply(result, { type: 'registerDetails', eventId: msg.eventId, nickname: nickname.name });
+    }
+    const added = addPerson(
+      members,
+      { ...msg.details, name: nickname.name, skill: registeredSkill(msg.details.skill) },
+      'guest',
+      { id: newId, now }
+    );
+    if (added.error) return reply(result, error(added.error));
+    ({ members, person } = added);
+  } else if (!person.active) {
+    members = updatePerson(members, person.id, { active: true }, now).members;
+  }
+
+  const player = {
+    id: newId,
+    name: person.name,
+    skill: person.skill,
+    registered,
+    memberId: person.id,
+    memberType: person.type,
+  };
+  // Someone removed earlier comes back as the same player, record and all.
+  const playerId = returningPlayer(result.state, player)?.id ?? newId;
+  const next = {
+    ...applyAction(result, { type: 'ADD_PLAYER', player, match: { seed, weights } }),
+    members,
+    broadcastMembers: members !== result.members,
+  };
+  return registered
+    ? reply(next, { type: 'registered', eventId: msg.eventId, playerId, name: player.name, memberType: person.type })
+    : next;
+}
 
 function applyAction(result, action) {
   let next;
@@ -233,11 +319,12 @@ function authenticate(result, given, pin, now) {
   }
 
   if (typeof given === 'string' && safeEqual(given, pin)) {
-    // Signed in: the admin now also sees drafts.
+    // Signed in: the admin now also sees drafts and the roster.
     return reply(
       { ...result, failures, session: { ...result.session, isOrganizer: true } },
       { type: 'auth', ok: true },
-      eventsFor(result.events, true)
+      eventsFor(result.events, true),
+      { type: 'members', members: result.members }
     );
   }
 

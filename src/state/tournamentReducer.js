@@ -19,6 +19,7 @@ export const initialState = {
   matchHistory: [], // finished matches, oldest first
   onHold: [], // player ids taking a break: kept with their stats, never matched
   teams: [], // Team-up pairs [idA, idB]: partners for the rest of the session
+  autoStart: false, // start a court's next match as soon as its result is recorded
 };
 
 /**
@@ -66,12 +67,34 @@ export const isPlaying = (court) => court.playerIds !== null && court.status !==
  * matchup uses the usual games-played rule.
  */
 export function tournamentReducer(state, action) {
-  return fillOpenCourts(applyAction(state, action), action.match);
+  const next = fillOpenCourts(applyAction(state, action), action.match);
+  return action.type === 'FINISH_MATCH' ? autoStartNext(next, action) : next;
+}
+
+/**
+ * With auto-start on, the matchup a court calls up after a result starts
+ * straight away, timed from when the result was recorded. Matchups called up
+ * any other way still wait for Start Match. `autoStarted` lets the screen
+ * show the countdown.
+ */
+function autoStartNext(state, { courtId, finishedAt }) {
+  if (!state.autoStart) return state;
+  return {
+    ...state,
+    courts: state.courts.map((c) =>
+      c.id === courtId && isPending(c)
+        ? { ...c, status: 'playing', startedAt: finishedAt, autoStarted: true }
+        : c
+    ),
+  };
 }
 
 function applyAction(state, action) {
   switch (action.type) {
     case 'ADD_PLAYER': {
+      const returning = returningPlayer(state, action.player);
+      if (returning) return bringBack(state, returning, action.player);
+
       const player = {
         ...action.player,
         wins: 0,
@@ -144,13 +167,33 @@ function applyAction(state, action) {
         ...state,
         courts: state.courts.map((c) =>
           c.id === action.courtId && isPending(c)
-            ? { ...c, status: 'playing', startedAt: action.startedAt }
+            ? { ...c, status: 'playing', startedAt: action.startedAt, autoStarted: false }
             : c
         ),
       };
 
     case 'FINISH_MATCH':
       return finishMatch(state, action);
+
+    case 'STOP_MATCH':
+      // Calls off a match in play without a result: the court goes back to
+      // Next up with the same players, so the organizer can change the
+      // matchup, remove the court (players return to the front of Up Next) or
+      // start again. The clock resets.
+      return {
+        ...state,
+        courts: state.courts.map((c) =>
+          c.id === action.courtId && isPlaying(c)
+            ? { ...c, status: 'pending', startedAt: null, autoStarted: false }
+            : c
+        ),
+      };
+
+    case 'EDIT_RESULT':
+      return editResult(state, action);
+
+    case 'SET_AUTO_START':
+      return { ...state, autoStart: Boolean(action.on) };
 
     case 'CHANGE_MATCHUP':
       return changeMatchup(state, action.courtId, action.playerIds);
@@ -219,6 +262,47 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
  * The queue comes first because players on court can be a game behind it;
  * levelling with them would let a latecomer jump the whole line.
  */
+/**
+ * A removed player in this event who is being added again: the same person
+ * on the members and guests list (memberId), or, for players not linked to
+ * the list, the same name (any case). Null for someone new.
+ */
+export function returningPlayer(state, player) {
+  const name = String(player?.name ?? '').trim().toLowerCase();
+  return (
+    Object.values(state.players).find(
+      (p) =>
+        p.removed &&
+        (p.memberId && player?.memberId
+          ? p.memberId === player.memberId
+          : p.name.toLowerCase() === name)
+    ) ?? null
+  );
+}
+
+/**
+ * Puts a removed player back in the event with their record (wins, losses,
+ * points) intact, so the leaderboard keeps one row for them and drops the
+ * Out badge. Details from the new add (skill, list link) are taken on. Like
+ * a latecomer, they join the end of the queue level with the players waiting,
+ * with no catch-up games.
+ */
+function bringBack(state, returning, details) {
+  const { id: _newId, ...latest } = details;
+  const level = Math.max(arrivalTurns(state), turnsTaken(returning));
+  const player = {
+    ...returning,
+    ...latest,
+    removed: false,
+    gamesOffset: (returning.gamesOffset ?? 0) + level - turnsTaken(returning),
+  };
+  return {
+    ...state,
+    players: { ...state.players, [returning.id]: player },
+    queue: [...state.queue, returning.id],
+  };
+}
+
 function arrivalTurns(state) {
   const held = heldIds(state);
   const waiting = state.queue.map((id) => state.players[id]);
@@ -286,21 +370,57 @@ function teamUp(state, playerIds) {
   return returnPlayers({ ...state, teams: [...teamsOf(state), [a, b]] }, [a, b]);
 }
 
-function recordTeamResult(players, teamIds, pointsFor, pointsAgainst) {
+/** Adds a result to a side's records; `sign` -1 takes one back off. */
+function recordTeamResult(players, teamIds, pointsFor, pointsAgainst, sign = 1) {
   const won = pointsFor > pointsAgainst;
   const updated = { ...players };
 
   for (const id of teamIds) {
     const player = players[id];
+    // A deleted registration has no record left to change.
+    if (!player) continue;
     updated[id] = {
       ...player,
-      wins: player.wins + (won ? 1 : 0),
-      losses: player.losses + (won ? 0 : 1),
-      pointsFor: player.pointsFor + pointsFor,
-      pointsAgainst: player.pointsAgainst + pointsAgainst,
+      wins: player.wins + sign * (won ? 1 : 0),
+      losses: player.losses + sign * (won ? 0 : 1),
+      pointsFor: player.pointsFor + sign * pointsFor,
+      pointsAgainst: player.pointsAgainst + sign * pointsAgainst,
     };
   }
   return updated;
+}
+
+/**
+ * Corrects a recorded result: the old scores come off the players' records
+ * and the new ones go on, so wins, losses and points (and the leaderboard)
+ * end up as if the right score had been entered. The match keeps its first
+ * scores as `originalScores` and is marked with `editedAt`. Matches recorded
+ * before player ids were kept can't be corrected.
+ */
+function editResult(state, { matchId, scores, editedAt }) {
+  const [scoreA, scoreB] = scores ?? [];
+  const match = state.matchHistory.find((m) => m.id === matchId);
+  if (!match?.playerIds || !isValidResult(scoreA, scoreB)) return state;
+  const [oldA, oldB] = match.scores;
+  if (oldA === scoreA && oldB === scoreB) return state;
+
+  const [teamA, teamB] = splitIntoTeams(match.playerIds);
+  let players = recordTeamResult(state.players, teamA, oldA, oldB, -1);
+  players = recordTeamResult(players, teamB, oldB, oldA, -1);
+  players = recordTeamResult(players, teamA, scoreA, scoreB);
+  players = recordTeamResult(players, teamB, scoreB, scoreA);
+
+  const edited = {
+    ...match,
+    scores: [scoreA, scoreB],
+    originalScores: match.originalScores ?? match.scores,
+    editedAt: editedAt ?? null,
+  };
+  return {
+    ...state,
+    players,
+    matchHistory: state.matchHistory.map((m) => (m.id === matchId ? edited : m)),
+  };
 }
 
 /**

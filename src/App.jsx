@@ -8,6 +8,7 @@ import Landing from './components/Landing';
 import EventNav from './components/EventNav';
 import AdminMenu from './components/AdminMenu';
 import AdminPage from './components/AdminPage';
+import MembersPage from './components/MembersPage';
 import RegistrationModal from './components/RegistrationModal';
 
 const PROMPTED_KEY = 'skibidinks-register-prompted';
@@ -58,7 +59,7 @@ const redirect = (page) => window.location.replace(hashFor(page));
 
 const ADMIN_PAGE_TEXT = {
   dashboard: { title: 'Dashboard', description: 'Your home as organizer.' },
-  members: { title: 'Members', description: 'Everyone who plays with SKIBIDINKS.' },
+  members: { title: 'Members', description: 'Members and guests, for overall rankings.' },
   settings: { title: 'Settings', description: 'How the app runs your events.' },
 };
 
@@ -176,6 +177,9 @@ export default function App() {
       myRegistration={live.myRegistration}
       isOrganizer={isOrganizer}
       notice={notice}
+      newcomerNickname={live.newcomerNickname}
+      nicknameMatches={live.nicknameMatches}
+      onLookup={live.lookupNickname}
       onRegister={live.register}
       onUnregister={live.unregister}
       onClose={() => setRegisterOpen(false)}
@@ -183,7 +187,14 @@ export default function App() {
   );
 
   if (adminOnly && isOrganizer) {
-    return <AdminPage {...ADMIN_PAGE_TEXT[route.page]} status={status} menu={menu} notice={noticeBar} />;
+    return (
+      <AdminPage {...ADMIN_PAGE_TEXT[route.page]} status={status} menu={menu} notice={noticeBar}>
+        {/* The other pages show their "Nothing here yet" card for now. */}
+        {route.page === 'members' ? (
+          <MembersPage members={live.members} onAdd={live.addMember} onUpdate={live.updateMember} />
+        ) : undefined}
+      </AdminPage>
+    );
   }
 
   if (!routed) {
@@ -250,6 +261,8 @@ export default function App() {
         organizer={organizer}
         event={currentEvent}
         nav={nav}
+        members={live.members}
+        onAddPlayer={live.addPlayer}
         eventBar={eventBar}
         banner={
           <>
