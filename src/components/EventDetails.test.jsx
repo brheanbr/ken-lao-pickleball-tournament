@@ -29,6 +29,7 @@ describe('EventDetails', () => {
     render(<EventDetails event={EVENT} players={PLAYERS} myRegistration={null} onRegister={onRegister} />);
 
     expect(screen.getByRole('heading', { name: 'Saturday Rally' })).toBeTruthy();
+    expect(screen.getByAltText('SKIBIDINKS Pickleball logo')).toBeTruthy();
     expect(screen.getByText(/Bring water\.\s+Parking at the back\./)).toBeTruthy();
     expect(screen.getAllByText(/₱200/).length).toBeGreaterThan(0);
     expect(screen.getByText('GCash 0917 123 4567 (Brae)')).toBeTruthy();

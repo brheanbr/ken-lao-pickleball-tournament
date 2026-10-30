@@ -4947,3 +4947,23 @@ button.theme-toggle:hover svg {
     transition: none;
   }
 }
+
+/* Brand above an event's details page. */
+.details-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: clamp(1.1rem, 4vw, 1.4rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.details-brand img {
+  width: clamp(44px, 12vw, 56px);
+  height: clamp(44px, 12vw, 56px);
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: var(--shadow), 0 0 0 3px var(--accent-soft);
+}

@@ -15,6 +15,12 @@ export default function EventDetails({ event, players, nav, notice, myRegistrati
 
   return (
     <main className="app event-details-page view-enter">
+      <div className="details-brand">
+        <img src="/skibidinks-logo.jpg" alt="SKIBIDINKS Pickleball logo" />
+        <span>
+          SKIBIDINKS <span className="accent">Pickleball</span>
+        </span>
+      </div>
       {nav}
 
       <header className="details-hero">
