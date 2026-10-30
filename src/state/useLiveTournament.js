@@ -230,6 +230,10 @@ export function useLiveTournament() {
   const lock = useCallback(() => {
     pinRef.current = null;
     writePin(null);
+    // Leave admin mode straight away rather than waiting for the server, so
+    // the screen doesn't briefly show admin pages after Log out.
+    isOrganizerRef.current = false;
+    setIsOrganizer(false);
     send({ type: 'lock' });
   }, [send]);
 

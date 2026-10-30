@@ -61,14 +61,15 @@ export default function Header({
             <Stat label="Matches played" value={matchesPlayed} />
           </>
         )}
-        {(onReset || organizer) && (
+        {/* Signed-in admins sign out from their menu instead. */}
+        {(onReset || (organizer && !organizer.isOrganizer)) && (
           <div className="header-actions">
             {onReset && (
               <button className="ghost reset-button" onClick={onReset}>
                 Reset Event
               </button>
             )}
-            {organizer && <OrganizerLogin organizer={organizer} />}
+            {organizer && !organizer.isOrganizer && <OrganizerLogin organizer={organizer} />}
           </div>
         )}
       </div>

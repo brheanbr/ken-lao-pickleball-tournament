@@ -56,6 +56,19 @@ courts, leaderboard and match history.
 
 The event that existed before this feature appears under Past events as "Open Play".
 
+## Organizer menu
+
+Signed-in admins get a round **menu** button (☰) at the top right of every page, including
+the pinned bar on an event's screen. It opens a drawer (a bottom sheet on phones) with:
+
+- **Dashboard** (`#/dashboard`): where admins land after signing in. Empty for now.
+- **Members** (`#/members`): empty for now.
+- **Open Plays** (`#/open-plays`): the live event, drafts, past events and **+ New event**.
+- **Settings** (`#/settings`): empty for now.
+- **Log out**, which returns to the visitors' landing page.
+
+Visitors who open an admin page's link are sent to the landing page.
+
 ## Live event and organizer passcode
 
 One shared event is stored on Cloudflare in a Durable Object. Every visitor sees changes
@@ -145,6 +158,8 @@ src/
   state/tournamentReducer.js     All state changes, including auto-queueing (tested)
   state/useLiveTournament.js     Live connection to the server, organizer sign-in
   components/Landing.jsx         The landing page: live event and past-event podiums (tested)
+  components/AdminMenu.jsx       The organizer's hamburger menu (tested)
+  components/AdminPage.jsx       Dashboard, Members and Settings (placeholders for now)
   components/TournamentView.jsx  The event screen; read-only for viewers (tested)
   components/                    Other UI components
   App.jsx                        Connects the live event to the view

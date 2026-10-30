@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatEventDate } from '../utils/eventDate';
 import EventForm from './EventForm';
 import OrganizerLogin from './OrganizerLogin';
+import TopBar from './TopBar';
 
 const newestFirst = (a, b) => b.startsAt.localeCompare(a.startsAt);
 
@@ -44,9 +45,10 @@ function byMonth(events) {
 }
 
 /**
- * The first screen everyone sees: the live event up top, then past events
+ * The first screen visitors see: the live event up top, then past events
  * with each one's top three. Picking an event opens its full screen.
- * Admins also see drafts here and create new events.
+ * For admins it's the Open Plays page: they also see drafts, create new
+ * events, and get their `menu` in place of the sign-in button.
  *
  * `liveState` is the live event's game state, when it's loaded.
  */
@@ -59,6 +61,7 @@ export default function Landing({
   onOpen,
   onRegister,
   onCreate,
+  menu = null,
 }) {
   const [creating, setCreating] = useState(false);
   const { isOrganizer } = organizer;
@@ -68,38 +71,35 @@ export default function Landing({
 
   return (
     <main className="app landing">
-      <nav className="landing-nav">
-        <span className="landing-brand">
-          <img src="/skibidinks-logo.jpg" alt="" className="landing-logo" />
-          <span>
-            SKIBIDINKS <span className="accent">Pickleball</span>
-          </span>
-        </span>
-        <span className="landing-nav-actions">
-          {status !== 'live' && (
-            <span className="eyebrow eyebrow-offline landing-connection" role="status">
-              {status === 'offline' ? 'Reconnecting…' : 'Connecting…'}
-            </span>
-          )}
-          {isOrganizer && (
-            <button className="small" onClick={() => setCreating(true)}>
-              + New event
-            </button>
-          )}
-          <OrganizerLogin organizer={organizer} />
-        </span>
-      </nav>
+      <TopBar status={status}>
+        {isOrganizer && (
+          <button className="small" onClick={() => setCreating(true)}>
+            + New event
+          </button>
+        )}
+        {menu ?? <OrganizerLogin organizer={organizer} />}
+      </TopBar>
 
-      <header className="landing-hero">
-        <p className="landing-kicker">Doubles · Open play · Live results</p>
-        <h1>
-          Rally up. <span className="landing-gradient">Play on.</span>
-        </h1>
-        <p className="landing-tagline">
-          Fair rotations, balanced teams and a live leaderboard, from the first serve to the
-          final point.
-        </p>
-      </header>
+      {isOrganizer ? (
+        <header className="admin-page-head">
+          <p className="admin-page-kicker">Admin</p>
+          <h1>Open Plays</h1>
+          <p className="admin-page-description">
+            The live event, drafts and past events. Open one to run it or see its results.
+          </p>
+        </header>
+      ) : (
+        <header className="landing-hero">
+          <p className="landing-kicker">Doubles · Open play · Live results</p>
+          <h1>
+            Rally up. <span className="landing-gradient">Play on.</span>
+          </h1>
+          <p className="landing-tagline">
+            Fair rotations, balanced teams and a live leaderboard, from the first serve to the
+            final point.
+          </p>
+        </header>
+      )}
 
       {notice}
 

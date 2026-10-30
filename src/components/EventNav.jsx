@@ -1,8 +1,9 @@
 /**
  * Sticks to the top of an event's screen, so the way back to all events is
- * always in reach, even far down the leaderboard.
+ * always in reach, even far down the leaderboard. Admins' menu sits on the
+ * right.
  */
-export default function EventNav({ event, onBack }) {
+export default function EventNav({ event, onBack, menu = null }) {
   return (
     <nav className="event-nav" aria-label="Event navigation">
       <button className="event-nav-back" onClick={onBack}>
@@ -14,6 +15,7 @@ export default function EventNav({ event, onBack }) {
           <span className="event-nav-name">{event.name}</span>
         </span>
       )}
+      {menu && <span className="event-nav-menu">{menu}</span>}
     </nav>
   );
 }

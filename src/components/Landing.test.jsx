@@ -92,9 +92,13 @@ describe('Landing', () => {
     renderLanding();
     expect(screen.queryByText('Next week')).toBeNull();
     expect(screen.queryByRole('button', { name: '+ New event' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Admin' })).toBeTruthy();
     cleanup();
 
-    renderLanding({ organizer: ADMIN, onRegister: null });
+    renderLanding({ organizer: ADMIN, onRegister: null, menu: <button>Menu</button> });
+    expect(screen.getByRole('heading', { name: 'Open Plays' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Menu' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Logout|Admin/ })).toBeNull();
     expect(screen.getByText('Next week')).toBeTruthy();
     expect(screen.getByRole('button', { name: '+ New event' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Register' })).toBeNull();

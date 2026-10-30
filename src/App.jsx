@@ -6,6 +6,8 @@ import Header from './components/Header';
 import EventBar from './components/EventBar';
 import Landing from './components/Landing';
 import EventNav from './components/EventNav';
+import AdminMenu from './components/AdminMenu';
+import AdminPage from './components/AdminPage';
 import RegistrationModal from './components/RegistrationModal';
 
 const PROMPTED_KEY = 'skibidinks-register-prompted';
@@ -29,12 +31,35 @@ function markPrompted(eventId) {
   }
 }
 
-// The landing page is `#/`; an event's screen is `#/event/<id>`, so Back
-// returns to the landing and an event's link can be shared.
+// Pages live in the address so Back works and links can be shared:
+// `#/` is the landing page, `#/event/<id>` an event's screen, and the
+// organizer's pages are `#/dashboard`, `#/members`, `#/open-plays` and
+// `#/settings`. Visitors can open Open Plays too (it's the landing page).
 const EVENT_ROUTE = /^#\/event\/(.+)$/;
-const routedEventId = () => decodeURIComponent(window.location.hash.match(EVENT_ROUTE)?.[1] ?? '') || null;
-const goTo = (eventId) => {
-  window.location.hash = eventId ? `#/event/${encodeURIComponent(eventId)}` : '#/';
+const ADMIN_ONLY_PAGES = ['dashboard', 'members', 'settings'];
+const PAGES = [...ADMIN_ONLY_PAGES, 'open-plays'];
+
+function readRoute() {
+  const { hash } = window.location;
+  const event = hash.match(EVENT_ROUTE);
+  if (event) return { page: 'event', eventId: decodeURIComponent(event[1]) };
+  const page = hash.replace(/^#\/?/, '');
+  return { page: PAGES.includes(page) ? page : 'home', eventId: null };
+}
+
+const hashFor = (page, eventId) =>
+  page === 'event' ? `#/event/${encodeURIComponent(eventId)}` : page === 'home' ? '#/' : `#/${page}`;
+
+// Redirects replace the current entry, so Back doesn't bounce straight back.
+const goTo = (page, eventId) => {
+  window.location.hash = hashFor(page, eventId);
+};
+const redirect = (page) => window.location.replace(hashFor(page));
+
+const ADMIN_PAGE_TEXT = {
+  dashboard: { title: 'Dashboard', description: 'Your home as organizer.' },
+  members: { title: 'Members', description: 'Everyone who plays with SKIBIDINKS.' },
+  settings: { title: 'Settings', description: 'How the app runs your events.' },
 };
 
 const activePlayers = (state) => Object.values(state.players).filter((p) => !p.removed);
@@ -49,23 +74,28 @@ export default function App() {
   const { events, currentEvent, state, status, organizer, notice } = live;
   const { isOrganizer, authPending } = organizer;
   const [registerOpen, setRegisterOpen] = useState(false);
-  const [routeId, setRouteId] = useState(routedEventId);
+  const [route, setRoute] = useState(readRoute);
+  const routeId = route.eventId;
 
   // Updates the screen straight away too, so what's done alongside (opening
   // registration) doesn't wait for the hashchange.
-  const open = (eventId) => {
-    goTo(eventId);
-    setRouteId(eventId);
+  const navigate = (page, eventId = null) => {
+    goTo(page, eventId);
+    setRoute({ page, eventId });
   };
+  const open = (eventId) => navigate('event', eventId);
+  // Admins' list of events is Open Plays; visitors' is the landing page.
+  const eventsPage = isOrganizer ? 'open-plays' : 'home';
 
   useEffect(() => {
-    const onHashChange = () => setRouteId(routedEventId());
+    const onHashChange = () => setRoute(readRoute());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   const liveEvent = events?.find((e) => e.status === 'live');
   const routed = routeId && events?.find((e) => e.id === routeId);
+  const adminOnly = ADMIN_ONLY_PAGES.includes(route.page);
   const isLive = currentEvent?.status === 'live';
   const players = state ? activePlayers(state) : [];
   const hasSlots = currentEvent && players.length < currentEvent.capacity;
@@ -79,15 +109,19 @@ export default function App() {
     else if (!routeId && liveEvent) live.selectEvent(liveEvent.id);
   }, [routed?.id, routeId, liveEvent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // An event that can't be seen (or no longer exists) leads back to the landing,
-  // once a remembered admin sign-in has had its chance to show drafts.
+  // Once a remembered admin sign-in has had its chance: an event that can't be
+  // seen (or no longer exists) leads back to the list of events; organizer
+  // pages are for organizers; and an organizer's home is their Dashboard.
   useEffect(() => {
-    if (routeId && events && !routed && !authPending) goTo(null);
-  }, [routeId, events, Boolean(routed), authPending]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!events || authPending) return;
+    if (routeId && !routed) redirect(eventsPage);
+    else if (adminOnly && !isOrganizer) redirect('home');
+    else if (route.page === 'home' && isOrganizer) redirect('dashboard');
+  }, [route.page, routeId, events, Boolean(routed), authPending, isOrganizer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A newly created event opens straight away.
   useEffect(() => {
-    if (live.createdId) goTo(live.createdId);
+    if (live.createdId) goTo('event', live.createdId);
   }, [live.createdId]);
 
   // Visitors opening a live event with open slots get the registration popup
@@ -123,6 +157,17 @@ export default function App() {
     </div>
   );
 
+  const menu = isOrganizer && (
+    <AdminMenu
+      current={route.page}
+      onNavigate={(page) => navigate(page)}
+      onLogout={() => {
+        organizer.lock();
+        navigate('home');
+      }}
+    />
+  );
+
   const registration = registerOpen && state && (
     <RegistrationModal
       event={currentEvent}
@@ -136,6 +181,10 @@ export default function App() {
       onClose={() => setRegisterOpen(false)}
     />
   );
+
+  if (adminOnly && isOrganizer) {
+    return <AdminPage {...ADMIN_PAGE_TEXT[route.page]} status={status} menu={menu} notice={noticeBar} />;
+  }
 
   if (!routed) {
     return (
@@ -155,6 +204,7 @@ export default function App() {
             : null
         }
         onCreate={live.createEvent}
+        menu={menu || null}
       />
     );
   }
@@ -174,7 +224,7 @@ export default function App() {
     />
   );
 
-  const nav = <EventNav event={routed} onBack={() => open(null)} />;
+  const nav = <EventNav event={routed} onBack={() => navigate(eventsPage)} menu={menu || null} />;
 
   if (!showEvent || !state) {
     return (
