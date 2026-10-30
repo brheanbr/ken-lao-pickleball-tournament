@@ -3,11 +3,14 @@ import { formatEventDate, isInFuture } from '../utils/eventDate';
 import ConfirmDialog from './ConfirmDialog';
 import EventForm from './EventForm';
 
-const STATUS_LABELS = { draft: 'Draft', live: 'Live', ended: 'Ended' };
+const STATUS_LABELS = { draft: 'Draft', open: 'Open for registration', live: 'Live', ended: 'Ended' };
+
+// Visitors can sign up while an event is open for registration or live.
+const TAKES_REGISTRATIONS = ['open', 'live'];
 
 /**
- * The open event's details. Admins also edit,
- * start, end and reopen it here; visitors can open registration.
+ * The open event's details. Admins also edit it, open or close registration,
+ * and start, end and reopen it here; visitors can open registration.
  */
 export default function EventBar({
   events,
@@ -16,12 +19,15 @@ export default function EventBar({
   inPlayCount = 0,
   isOrganizer,
   onUpdate,
+  onOpenRegistration,
+  onCloseRegistration,
   onStart,
   onEnd,
   onReopen,
   onRegister,
+  onManageRegistrations,
 }) {
-  const [dialog, setDialog] = useState(null); // edit | start | end | reopen
+  const [dialog, setDialog] = useState(null); // edit | openReg | closeReg | start | end | reopen
   const close = () => setDialog(null);
   const isFull = currentEvent && playerCount >= currentEvent.capacity;
   const liveEvent = events.find((e) => e.status === 'live');
@@ -43,7 +49,7 @@ export default function EventBar({
           <span className="event-actions">
             {/* Stays available when full, so visitors can still see the list
                 and delete a registration to free a slot. */}
-            {onRegister && currentEvent.status === 'live' && (
+            {onRegister && TAKES_REGISTRATIONS.includes(currentEvent.status) && (
               <button className={isFull ? 'ghost small' : 'small'} onClick={onRegister}>
                 {isFull ? 'Registrations' : 'Register'}
               </button>
@@ -53,7 +59,22 @@ export default function EventBar({
                 <button className="ghost small" onClick={() => setDialog('edit')}>
                   Edit details
                 </button>
+                {onManageRegistrations && currentEvent.status !== 'ended' && (
+                  <button className="ghost small" onClick={onManageRegistrations}>
+                    Registrations
+                  </button>
+                )}
                 {currentEvent.status === 'draft' && (
+                  <button className="ghost small" onClick={() => setDialog('openReg')}>
+                    Open registration
+                  </button>
+                )}
+                {currentEvent.status === 'open' && (
+                  <button className="ghost small" onClick={() => setDialog('closeReg')}>
+                    Close registration
+                  </button>
+                )}
+                {(currentEvent.status === 'draft' || currentEvent.status === 'open') && (
                   <button className="small" onClick={() => setDialog('start')}>
                     Start event
                   </button>
@@ -83,6 +104,40 @@ export default function EventBar({
           }}
           onCancel={close}
         />
+      )}
+
+      {dialog === 'openReg' && (
+        <ConfirmDialog
+          title={`Open “${currentEvent.name}” for registration?`}
+          confirmLabel="Open registration"
+          onConfirm={() => {
+            onOpenRegistration(currentEvent.id);
+            close();
+          }}
+          onCancel={close}
+        >
+          <p className="dialog-text">
+            Everyone will see it under Open for registration on the landing page and can sign
+            up while there are slots. Press Start event when it&apos;s time to play.
+          </p>
+        </ConfirmDialog>
+      )}
+
+      {dialog === 'closeReg' && (
+        <ConfirmDialog
+          title={`Close registration for “${currentEvent.name}”?`}
+          confirmLabel="Close registration"
+          onConfirm={() => {
+            onCloseRegistration(currentEvent.id);
+            close();
+          }}
+          onCancel={close}
+        >
+          <p className="dialog-text">
+            It goes back to a draft that only admins can see. Everyone who signed up stays
+            registered.
+          </p>
+        </ConfirmDialog>
       )}
 
       {(dialog === 'start' || dialog === 'reopen') && (

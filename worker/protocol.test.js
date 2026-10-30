@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { initialState } from '../src/state/tournamentReducer.js';
+import { initialState, newEventState } from '../src/state/tournamentReducer.js';
 import {
   handleMessage,
   LOCKOUT_MS,
@@ -94,12 +94,31 @@ describe('signing in', () => {
 });
 
 describe('events', () => {
-  it('lets the admin create a draft: no players, no courts, matches not started', () => {
-    const result = send({ type: 'createEvent', details: DETAILS }, { session: ADMIN });
-    expect(result.events[0]).toMatchObject({ id: 'new-id', status: 'draft', name: 'Friday Open Play' });
-    expect(result.state).toEqual({ ...initialState, courts: [], playStarted: false });
+  it('lets the admin create a draft: no players, empty courts, matches not started', () => {
+    const result = send({ type: 'createEvent', details: { ...DETAILS, courts: 3 } }, { session: ADMIN });
+    expect(result.events[0]).toMatchObject({ id: 'new-id', status: 'draft', name: 'Friday Open Play', courts: 3 });
+    expect(result.state).toMatchObject({ players: {}, queue: [], playStarted: false });
+    expect(result.state.courts.map((c) => [c.id, c.playerIds])).toEqual([[1, null], [2, null], [3, null]]);
     expect(result.broadcastEvents).toBe(true);
     expect(result.replies).toEqual([{ type: 'created', eventId: 'new-id' }]);
+  });
+
+  it('starts a new event with 2 courts unless told otherwise, and checks the number', () => {
+    expect(send({ type: 'createEvent', details: DETAILS }, { session: ADMIN }).state.courts).toHaveLength(2);
+    for (const courts of [0, 31, 2.5, 'x']) {
+      const result = send({ type: 'createEvent', details: { ...DETAILS, courts } }, { session: ADMIN });
+      expect(result.replies[0].message).toMatch(/Courts must be a whole number from 1 to 30/);
+    }
+  });
+
+  it('keeps the event’s court count up to date', () => {
+    const events = [event('d', 'draft', { courts: 2, signups: 0 })];
+    const result = send(
+      { type: 'action', eventId: 'd', action: { type: 'ADD_COURT' } },
+      { session: ADMIN, events, state: newEventState }
+    );
+    expect(result.events[0].courts).toBe(1);
+    expect(result.broadcastEvents).toBe(true);
   });
 
   it('rejects invalid details', () => {
@@ -109,7 +128,15 @@ describe('events', () => {
   });
 
   it('only lets the admin manage events', () => {
-    for (const type of ['createEvent', 'updateEvent', 'startEvent', 'endEvent', 'reopenEvent']) {
+    for (const type of [
+      'createEvent',
+      'updateEvent',
+      'openRegistration',
+      'closeRegistration',
+      'startEvent',
+      'endEvent',
+      'reopenEvent',
+    ]) {
       const result = send({ type, eventId: 'd', details: DETAILS }, { events: [event('d', 'draft')] });
       expect(result.replies[0]).toEqual({ type: 'error', message: 'Only the admin can do that.' });
     }
@@ -124,6 +151,21 @@ describe('events', () => {
     events = send({ type: 'endEvent', eventId: 'd' }, { session: ADMIN, events, state: stateWith(4) }).events;
     expect(events[0].status).toBe('ended');
     expect(events[0].results).toMatchObject({ players: 4, matches: 0, podium: [] });
+  });
+
+  it('cancels matches still on court when the event ends', () => {
+    const events = [event('e', 'live')];
+    let state = stateWith(5, events);
+    state = send(
+      { type: 'action', eventId: 'e', action: { type: 'START_MATCH', courtId: 1, startedAt: 'x' } },
+      { session: ADMIN, events, state }
+    ).state;
+    expect(state.courts[0].status).toBe('playing');
+    const result = send({ type: 'endEvent', eventId: 'e' }, { session: ADMIN, events, state });
+    expect(result.events[0].status).toBe('ended');
+    expect(result.state.courts.every((c) => c.playerIds === null)).toBe(true);
+    expect(result.state.matchHistory).toEqual([]);
+    expect(result.broadcastState).toBe(true);
   });
 
   it('keeps to one live event', () => {
@@ -219,8 +261,11 @@ describe('registration', () => {
     });
     expect(result.broadcastState).toBe(true);
     expect(result.replies).toEqual([
-      { type: 'registered', eventId: 'e', playerId: 'new-id', name: 'Gwen', memberType: 'guest' },
+      { type: 'registered', eventId: 'e', playerId: 'new-id', name: 'Gwen', memberType: 'guest', claim: 'new-id' },
     ]);
+    // The key that proves who registered is kept apart from the shared state.
+    expect(result.claims).toEqual({ 'e:new-id': 'new-id' });
+    expect(JSON.stringify(result.state)).not.toContain('claim');
   });
 
   it('uses Intermediate when no valid skill level is given', () => {
@@ -233,7 +278,7 @@ describe('registration', () => {
     }
   });
 
-  it('turns away duplicate nicknames, a full event, and events that are not live', () => {
+  it('turns away duplicate nicknames, a full event, and drafts and ended events', () => {
     const state = stateWith(2);
     expect(send({ type: 'register', eventId: 'e', nickname: 'p1' }, { events, state }).replies[0].message).toMatch(
       /already registered/
@@ -248,23 +293,63 @@ describe('registration', () => {
         { events: [event('e', status)], state: initialState }
       );
       expect(result.state).toBe(initialState);
-      expect(result.replies[0].message).toMatch(/only open while the event is live/);
+      expect(result.replies[0].message).toMatch(/Registration isn’t open/);
     }
   });
 
-  it('lets anyone delete a self-registration that has not played', () => {
-    let state = send({ type: 'register', eventId: 'e', nickname: 'Gwen' }, { events, state: initialState }).state;
-    state = send({ type: 'unregister', eventId: 'e', playerId: 'new-id' }, { events, state }).state;
-    expect(state.players['new-id']).toBeUndefined();
+  it('takes registrations while an event is open for registration, and counts them on the event', () => {
+    const result = send(
+      { type: 'register', eventId: 'o', nickname: 'Gwen', details: { gender: 'Female', skill: 'Beginner' } },
+      { events: [event('o', 'open')], state: newEventState }
+    );
+    expect(result.state.players['new-id']).toMatchObject({ name: 'Gwen', registered: true });
+    // Nobody is put on court before the event starts.
+    expect(result.state.queue).toEqual(['new-id']);
+    expect(result.events[0].signups).toBe(1);
+    expect(result.broadcastEvents).toBe(true);
+
+    const gone = send(
+      { type: 'unregister', eventId: 'o', playerId: 'new-id', claim: 'new-id' },
+      { events: result.events, state: result.state, claims: result.claims }
+    );
+    expect(gone.state.players).toEqual({});
+    expect(gone.events[0].signups).toBe(0);
+  });
+
+  const details = { gender: 'Other', skill: 'Beginner' };
+
+  it('lets visitors delete their own registration, with the key they were given', () => {
+    const joined = send(
+      { type: 'register', eventId: 'e', nickname: 'Gwen', details },
+      { events, state: initialState, newToken: 'secret' }
+    );
+    const { state, claims } = joined;
+    expect(state.players['new-id']).toBeTruthy();
+
+    // Someone else can't, with no key or the wrong one.
+    for (const claim of [undefined, 'guess']) {
+      const stranger = send({ type: 'unregister', eventId: 'e', playerId: 'new-id', claim }, { events, state, claims });
+      expect(stranger.state).toBe(state);
+      expect(stranger.replies[0].message).toMatch(/only delete your own/);
+    }
+
+    const own = send({ type: 'unregister', eventId: 'e', playerId: 'new-id', claim: 'secret' }, { events, state, claims });
+    expect(own.state.players['new-id']).toBeUndefined();
+    expect(own.claims).toEqual({});
   });
 
   it('keeps a full event deletable before matches start, since nobody is on court', () => {
     let state = { ...initialState, playStarted: false };
+    let claims = {};
     for (const nickname of ['A', 'B', 'C', 'D', 'E', 'F']) {
-      state = send({ type: 'register', eventId: 'e', nickname }, { events, state, newId: nickname }).state;
+      ({ state, claims } = send(
+        { type: 'register', eventId: 'e', nickname, details },
+        { events, state, claims, newId: nickname, newToken: `key-${nickname}` }
+      ));
     }
+    expect(Object.keys(state.players)).toHaveLength(6);
     expect(state.courts.every((c) => c.playerIds === null)).toBe(true);
-    state = send({ type: 'unregister', eventId: 'e', playerId: 'A' }, { events, state }).state;
+    state = send({ type: 'unregister', eventId: 'e', playerId: 'A', claim: 'key-A' }, { events, state, claims }).state;
     expect(state.players.A).toBeUndefined();
   });
 

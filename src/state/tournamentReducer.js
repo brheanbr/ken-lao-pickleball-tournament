@@ -28,6 +28,27 @@ export const initialState = {
  */
 export const newEventState = { ...initialState, courts: [], playStarted: false };
 
+/**
+ * Calls off every match on court when an event ends: no results are recorded
+ * and the players go back to the front of Up Next (so nothing is lost if the
+ * event is reopened). Courts are left empty, not refilled.
+ */
+export function cancelMatches(state) {
+  const onCourt = state.courts.flatMap((c) => c.playerIds ?? []);
+  if (onCourt.length === 0) return state;
+  return {
+    ...state,
+    queue: [...onCourt, ...state.queue],
+    courts: state.courts.map((c) => openCourt(c.id)),
+  };
+}
+
+/** A new event set up with `count` empty courts, matches not started. */
+export const newEventStateWithCourts = (count) => ({
+  ...newEventState,
+  courts: Array.from({ length: count }, (_, i) => openCourt(i + 1)),
+});
+
 // Events saved before the hold list or Team-ups existed don't have them.
 const heldIds = (state) => state.onHold ?? [];
 const teamsOf = (state) => state.teams ?? [];
@@ -340,17 +361,21 @@ function returnPlayers(state, ids) {
 
 /**
  * Deletes a registration completely: unlike Remove there's no record to keep.
- * Players on court can't be deleted; a Team-up they were in ends.
+ * A Team-up they were in ends. If they're on a court (only admins can do
+ * that), its match is called off without a result and the other players go
+ * to the front of the queue; the court then calls up a new matchup.
  */
 function unregisterPlayer(state, playerId) {
-  const onCourt = state.courts.some((c) => c.playerIds?.includes(playerId));
-  if (!state.players[playerId] || onCourt) return state;
+  if (!state.players[playerId]) return state;
+  const court = state.courts.find((c) => c.playerIds?.includes(playerId));
+  const others = court ? court.playerIds.filter((id) => id !== playerId) : [];
 
   const { [playerId]: _deleted, ...players } = state.players;
   return {
     ...state,
     players,
-    queue: state.queue.filter((id) => id !== playerId),
+    courts: court ? state.courts.map((c) => (c === court ? openCourt(c.id) : c)) : state.courts,
+    queue: [...others, ...state.queue.filter((id) => id !== playerId)],
     onHold: heldIds(state).filter((id) => id !== playerId),
     teams: endTeamOf(state, playerId),
   };

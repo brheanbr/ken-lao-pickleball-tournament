@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
-import { migrateLegacy, summarize, visibleEvents } from './events.js';
+import { activePlayers, migrateLegacy, summarize, visibleEvents } from './events.js';
 import { syncPlayerTypes } from './members.js';
 import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
 
@@ -29,8 +29,28 @@ export class TournamentRoom extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.events = (await ctx.storage.get('events')) ?? (await this.migrate());
       await this.addMissingResults();
+      await this.addMissingCounts();
       this.members = (await ctx.storage.get('members')) ?? [];
+      // Kept apart from game state so it's never broadcast (see protocol.js).
+      this.claims = (await ctx.storage.get('claims')) ?? {};
     });
+  }
+
+  // Events from before sign-up and court counts were kept on the list get
+  // theirs now.
+  async addMissingCounts() {
+    const missing = this.events.filter((e) => e.signups === undefined || e.courts === undefined);
+    if (!missing.length) return;
+    const counts = new Map();
+    for (const event of missing) {
+      const state = await this.ctx.storage.get(`event:${event.id}`);
+      counts.set(event.id, {
+        signups: state ? activePlayers(state).length : 0,
+        courts: state?.courts?.length ?? 0,
+      });
+    }
+    this.events = this.events.map((e) => (counts.has(e.id) ? { ...e, ...counts.get(e.id) } : e));
+    await this.ctx.storage.put('events', this.events);
   }
 
   // Events that ended before results were saved with them get theirs now.
@@ -96,6 +116,7 @@ export class TournamentRoom extends DurableObject {
       session,
       events: this.events,
       members: this.members,
+      claims: this.claims,
       eventId,
       state,
       pin: this.env.ORGANIZER_PIN,
@@ -104,6 +125,7 @@ export class TournamentRoom extends DurableObject {
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
       weights: parseWeights(this.env.MATCH_WEIGHTS),
       newId: crypto.randomUUID(),
+      newToken: crypto.randomUUID(),
     });
 
     this.failures = result.failures;
@@ -111,6 +133,10 @@ export class TournamentRoom extends DurableObject {
     if (result.events !== this.events) {
       this.events = result.events;
       await this.ctx.storage.put('events', this.events);
+    }
+    if (result.claims !== this.claims) {
+      this.claims = result.claims;
+      await this.ctx.storage.put('claims', this.claims);
     }
     if (result.members !== this.members) {
       this.members = result.members;

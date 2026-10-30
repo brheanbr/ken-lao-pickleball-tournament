@@ -6,6 +6,7 @@ export default function CourtList({
   queuedPlayers,
   partners,
   waitingForStart,
+  closed = false,
   canEdit,
   onStart,
   onFinish,
@@ -28,6 +29,7 @@ export default function CourtList({
           queuedPlayers={queuedPlayers}
           partners={partners}
           waitingForStart={waitingForStart}
+          closed={closed}
           canEdit={canEdit}
           onStart={() => onStart(court.id)}
           onFinish={(scores) => onFinish(court.id, scores)}

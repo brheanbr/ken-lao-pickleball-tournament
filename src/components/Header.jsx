@@ -8,6 +8,7 @@ const CONNECTION_LABELS = {
 const EVENT_LABELS = {
   live: 'Live',
   draft: 'Draft',
+  open: 'Open for registration',
   ended: 'Ended',
   none: 'No live event',
 };

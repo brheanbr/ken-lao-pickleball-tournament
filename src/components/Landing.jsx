@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatEventDate } from '../utils/eventDate';
+import { formatFee } from '../utils/eventInfo';
 import { initials } from '../utils/initials';
 import EventForm from './EventForm';
 import OrganizerLogin from './OrganizerLogin';
 import TopBar from './TopBar';
 
 const newestFirst = (a, b) => b.startsAt.localeCompare(a.startsAt);
+const soonestFirst = (a, b) => a.startsAt.localeCompare(b.startsAt);
 
 // Shown 2nd, 1st, 3rd so the winner stands in the middle, highest.
 const PODIUM_ORDER = [1, 0, 2];
@@ -60,6 +62,7 @@ export default function Landing({
   const { isOrganizer } = organizer;
   const live = events.find((e) => e.status === 'live');
   const drafts = events.filter((e) => e.status === 'draft').sort(newestFirst);
+  const upcoming = events.filter((e) => e.status === 'open').sort(soonestFirst);
   const past = events.filter((e) => e.status === 'ended').sort(newestFirst);
 
   return (
@@ -116,6 +119,10 @@ export default function Landing({
         )}
       </section>
 
+      {upcoming.length > 0 && (
+        <UpcomingCarousel events={upcoming} onOpen={onOpen} onRegister={onRegister} />
+      )}
+
       {isOrganizer && drafts.length > 0 && (
         <section className="landing-section" aria-labelledby="drafts-heading">
           <h2 id="drafts-heading" className="landing-heading">
@@ -171,7 +178,9 @@ export default function Landing({
 }
 
 function LiveCard({ event, state, onOpen, onRegister }) {
-  const players = state ? Object.values(state.players).filter((p) => !p.removed).length : null;
+  const players = state
+    ? Object.values(state.players).filter((p) => !p.removed).length
+    : (event.signups ?? null);
   const full = players != null && players >= event.capacity;
   const fill = players == null ? 0 : Math.min(100, (players / event.capacity) * 100);
 
@@ -291,5 +300,172 @@ function Medal({ place }) {
         {place + 1}
       </text>
     </svg>
+  );
+}
+
+/** "Today", "Tomorrow", "In 5 days" for a local "YYYY-MM-DDTHH:mm" start. */
+export function daysUntil(startsAt, now = new Date()) {
+  const start = new Date(startsAt);
+  const days = Math.round(
+    (new Date(start.getFullYear(), start.getMonth(), start.getDate()) -
+      new Date(now.getFullYear(), now.getMonth(), now.getDate())) /
+      86_400_000
+  );
+  if (days < 0) return 'Date passed';
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days} days`;
+}
+
+/**
+ * Events open for registration, soonest first, as a swipeable row of cards
+ * with arrows and dots. Each card can be opened, and visitors can register
+ * straight from it.
+ */
+function UpcomingCarousel({ events, onOpen, onRegister }) {
+  const trackRef = useRef(null);
+  const [index, setIndex] = useState(0);
+  const [canScroll, setCanScroll] = useState(false);
+
+  const step = () => {
+    const card = trackRef.current?.firstElementChild;
+    return card ? card.offsetWidth + 16 : 0;
+  };
+
+  const update = () => {
+    const track = trackRef.current;
+    if (!track) return;
+    setCanScroll(track.scrollWidth > track.clientWidth + 1);
+    const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+    setIndex(atEnd ? events.length - 1 : Math.round(track.scrollLeft / (step() || 1)));
+  };
+
+  useEffect(() => {
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [events.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const scrollTo = (i) => trackRef.current?.scrollTo({ left: i * step(), behavior: 'smooth' });
+
+  return (
+    <section className="landing-section upcoming" aria-labelledby="upcoming-heading">
+      <div className="upcoming-head">
+        <h2 id="upcoming-heading" className="landing-heading">
+          Open for registration <span className="upcoming-count">{events.length}</span>
+        </h2>
+        {canScroll && (
+          <span className="carousel-arrows">
+            <button
+              className="carousel-arrow"
+              onClick={() => scrollTo(index - 1)}
+              disabled={index === 0}
+              aria-label="Previous event"
+            >
+              ←
+            </button>
+            <button
+              className="carousel-arrow"
+              onClick={() => scrollTo(index + 1)}
+              disabled={index >= events.length - 1}
+              aria-label="Next event"
+            >
+              →
+            </button>
+          </span>
+        )}
+      </div>
+
+      <ul className="carousel-track" ref={trackRef} onScroll={update}>
+        {events.map((event) => (
+          <UpcomingCard key={event.id} event={event} onOpen={onOpen} onRegister={onRegister} />
+        ))}
+      </ul>
+
+      {canScroll && (
+        <div className="carousel-dots">
+          {events.map((event, i) => (
+            <button
+              key={event.id}
+              className={i === index ? 'carousel-dot is-active' : 'carousel-dot'}
+              onClick={() => scrollTo(i)}
+              aria-label={`Show ${event.name}`}
+              aria-current={i === index ? 'true' : undefined}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function UpcomingCard({ event, onOpen, onRegister }) {
+  const start = new Date(event.startsAt);
+  const signups = event.signups ?? 0;
+  const left = Math.max(0, event.capacity - signups);
+  const full = left === 0;
+  const fill = Math.min(100, (signups / event.capacity) * 100);
+
+  return (
+    <li className="upcoming-card">
+      <div className="upcoming-top">
+        <span className="date-tile" aria-hidden="true">
+          <span className="date-tile-month">{start.toLocaleDateString([], { month: 'short' })}</span>
+          <span className="date-tile-day">{start.getDate()}</span>
+        </span>
+        <span className="upcoming-when">
+          <span className="upcoming-soon">{daysUntil(event.startsAt)}</span>
+          <span>
+            {start.toLocaleDateString([], { weekday: 'long' })} ·{' '}
+            {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+          </span>
+        </span>
+      </div>
+
+      <button className="upcoming-title" onClick={() => onOpen(event.id)}>
+        {event.name}
+      </button>
+      <span className={event.fee > 0 ? 'fee-chip upcoming-fee' : 'fee-chip fee-free upcoming-fee'}>
+        {formatFee(event.fee ?? 0)}
+      </span>
+      <p className="upcoming-meta">
+        {event.location ? `📍 ${event.location}` : formatEventDate(event.startsAt)}
+        {event.courts > 0 && ` · ${event.courts} ${event.courts === 1 ? 'court' : 'courts'}`}
+      </p>
+
+      <div className="capacity">
+        <div className="capacity-label">
+          <span>
+            {signups}/{event.capacity} signed up
+          </span>
+          <span>{full ? 'Full' : `${left} ${left === 1 ? 'spot' : 'spots'} left`}</span>
+        </div>
+        <div
+          className="capacity-bar capacity-bar-open"
+          role="progressbar"
+          aria-label={`Spots taken for ${event.name}`}
+          aria-valuemin={0}
+          aria-valuemax={event.capacity}
+          aria-valuenow={signups}
+        >
+          <span style={{ width: `${fill}%` }} />
+        </div>
+      </div>
+
+      <div className="upcoming-actions">
+        {onRegister && (
+          <button
+            className={full ? 'ghost' : undefined}
+            onClick={() => onRegister(event.id)}
+            aria-label={`${full ? 'Registrations for' : 'Register for'} ${event.name}`}
+          >
+            {full ? 'Registrations' : 'Register'}
+          </button>
+        )}
+        <button className="ghost" onClick={() => onOpen(event.id)} aria-label={`Details for ${event.name}`}>
+          Details
+        </button>
+      </div>
+    </li>
   );
 }

@@ -21,9 +21,11 @@ const LOOKUP_DELAY_MS = 250;
  * skill level (`newcomerNickname`), then registers and joins the list as a
  * guest. `nicknameMatches` are the server's suggestions for `onLookup`.
  *
- * Anyone can delete a registration that was made here (not one an admin
- * added), as long as that player hasn't played yet and isn't on court; the
- * server enforces the same rule. Admins can delete anyone not on court.
+ * Visitors can only delete their own registration (made from this device), as
+ * long as they haven't played yet and aren't on court; the server enforces the
+ * same rule. Admins can delete anyone, even on court; for them this is just
+ * the list of registrations (they add people with Add Player instead).
+ * `onCourtIds` maps players on court to their court's number.
  */
 export default function RegistrationModal({
   event,
@@ -72,8 +74,12 @@ export default function RegistrationModal({
   }, [myRegistration?.playerId]);
 
   const canDelete = (player) =>
-    !onCourtIds.has(player.id) &&
-    (isOrganizer || (player.registered && gamesPlayed(player) === 0));
+    isOrganizer ||
+    (!onCourtIds.has(player.id) &&
+      myRegistration?.playerId === player.id &&
+      player.registered &&
+      gamesPlayed(player) === 0);
+  const courtOf = (player) => onCourtIds.get?.(player.id);
 
   function handleSubmit(e) {
     e?.preventDefault();
@@ -82,78 +88,92 @@ export default function RegistrationModal({
     else onRegister(trimmed);
   }
 
+  const slots = (
+    <p className={full ? 'slots slots-full' : 'slots'}>
+      {full ? (
+        <strong>Event is full ({players.length}/{event.capacity}).</strong>
+      ) : (
+        <>
+          <strong>{slotsLeft}</strong> {slotsLeft === 1 ? 'slot' : 'slots'} left of {event.capacity}
+        </>
+      )}
+    </p>
+  );
+
   return (
     <ConfirmDialog
-      title={`Register for ${event.name}`}
-      confirmLabel={isNewcomer ? 'Register as guest' : 'Register'}
-      cancelLabel="Close"
-      confirmDisabled={!canRegister}
-      focusConfirm={false}
-      onConfirm={handleSubmit}
+      title={isOrganizer ? `Registrations for ${event.name}` : `Register for ${event.name}`}
+      confirmLabel={isOrganizer ? 'Done' : isNewcomer ? 'Register as guest' : 'Register'}
+      cancelLabel={isOrganizer ? null : 'Close'}
+      confirmDisabled={!isOrganizer && !canRegister}
+      focusConfirm={isOrganizer}
+      onConfirm={isOrganizer ? onClose : handleSubmit}
       onCancel={onClose}
     >
-      <form className="event-form" onSubmit={handleSubmit}>
-        <p className={full ? 'slots slots-full' : 'slots'}>
-          {full ? (
-            <strong>Event is full ({players.length}/{event.capacity}).</strong>
-          ) : (
-            <>
-              <strong>{slotsLeft}</strong> {slotsLeft === 1 ? 'slot' : 'slots'} left of{' '}
-              {event.capacity}
-            </>
-          )}
-        </p>
-        {myRegistration && (
+      {isOrganizer ? (
+        <div className="event-form">
+          {slots}
           <p className="dialog-note">
-            You&apos;re registered as <strong>{myRegistration.name}</strong>.
+            Tap ✕ to delete someone who backed out; their spot opens up again. Deleting someone
+            on a court calls off that court&apos;s match. To add someone, use Add Player.
           </p>
-        )}
-        <label>
-          Nickname
-          <input
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            maxLength={MAX_NICKNAME}
-            disabled={full}
-            placeholder={full ? 'No slots left' : 'Your nickname'}
-            autoComplete="nickname"
-            autoFocus
-          />
-        </label>
-        {suggestions.length > 0 && (
-          <ul className="suggestions" aria-label="Are you one of these?">
-            {suggestions.map((match) => (
-              <li key={match.name}>
-                <span className="suggestion-text">
-                  Are you <strong>{match.name}</strong>?
-                  <MemberBadge type={match.type} />
-                </span>
-                <button type="button" className="small" onClick={() => onRegister(match.name)}>
-                  Yes, that&apos;s me
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {isNewcomer ? (
-          <div className="newcomer">
-            <p className="newcomer-title">Welcome, {trimmed}!</p>
+          {notice && <p className="hint">{notice}</p>}
+        </div>
+      ) : (
+        <form className="event-form" onSubmit={handleSubmit}>
+          {slots}
+          {myRegistration && (
             <p className="dialog-note">
-              You&apos;re new here. Tell us a little about you and you&apos;ll join as a guest.
+              You&apos;re registered as <strong>{myRegistration.name}</strong>.
             </p>
-            <Choice label="Gender" options={GENDERS} value={gender} onChange={setGender} />
-            <Choice label="Skill level" options={SKILL_LEVELS} value={skill} onChange={setSkill} />
-          </div>
-        ) : (
-          !full && (
-            <p className="form-hint">
-              Members and guests: use the nickname you&apos;re listed under.
-            </p>
-          )
-        )}
-        {taken && <p className="hint">“{trimmed}” is already registered. Try another nickname.</p>}
-        {notice && <p className="hint">{notice}</p>}
-      </form>
+          )}
+          <label>
+            Nickname
+            <input
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              maxLength={MAX_NICKNAME}
+              disabled={full}
+              placeholder={full ? 'No slots left' : 'Your nickname'}
+              autoComplete="nickname"
+              autoFocus
+            />
+          </label>
+          {suggestions.length > 0 && (
+            <ul className="suggestions" aria-label="Are you one of these?">
+              {suggestions.map((match) => (
+                <li key={match.name}>
+                  <span className="suggestion-text">
+                    Are you <strong>{match.name}</strong>?
+                    <MemberBadge type={match.type} />
+                  </span>
+                  <button type="button" className="small" onClick={() => onRegister(match.name)}>
+                    Yes, that&apos;s me
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {isNewcomer ? (
+            <div className="newcomer">
+              <p className="newcomer-title">Welcome, {trimmed}!</p>
+              <p className="dialog-note">
+                You&apos;re new here. Tell us a little about you and you&apos;ll join as a guest.
+              </p>
+              <Choice label="Gender" options={GENDERS} value={gender} onChange={setGender} />
+              <Choice label="Skill level" options={SKILL_LEVELS} value={skill} onChange={setSkill} />
+            </div>
+          ) : (
+            !full && (
+              <p className="form-hint">
+                Members and guests: use the nickname you&apos;re listed under.
+              </p>
+            )
+          )}
+          {taken && <p className="hint">“{trimmed}” is already registered. Try another nickname.</p>}
+          {notice && <p className="hint">{notice}</p>}
+        </form>
+      )}
 
       {players.length > 0 && (
         <div className="registrations">
@@ -162,7 +182,15 @@ export default function RegistrationModal({
             {players.map((player) =>
               confirmingId === player.id ? (
                 <li key={player.id} className="confirming">
-                  <span>Delete {player.name}?</span>
+                  <span>
+                    Delete {player.name}?
+                    {courtOf(player) !== undefined && (
+                      <span className="confirm-warning">
+                        They&apos;re on Court {courtOf(player)}: that match is called off and the
+                        other players go back to the front of Up Next.
+                      </span>
+                    )}
+                  </span>
                   <span className="row-actions">
                     <button
                       className="text-button danger"

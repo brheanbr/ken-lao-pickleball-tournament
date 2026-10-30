@@ -9,6 +9,7 @@ import EventNav from './components/EventNav';
 import AdminMenu from './components/AdminMenu';
 import AdminPage from './components/AdminPage';
 import MembersPage from './components/MembersPage';
+import EventDetails, { EventInfo } from './components/EventDetails';
 import RegistrationModal from './components/RegistrationModal';
 
 const PROMPTED_KEY = 'skibidinks-register-prompted';
@@ -65,8 +66,12 @@ const ADMIN_PAGE_TEXT = {
 
 const activePlayers = (state) => Object.values(state.players).filter((p) => !p.removed);
 
+// Visitors can sign up while an event is open for registration or live.
+const takesRegistrations = (event) => event?.status === 'open' || event?.status === 'live';
+
 const BANNERS = {
-  draft: 'Draft: only admins can see this event. Press Start event when you’re ready to go live.',
+  draft: 'Draft: only admins can see this event. Open registration to let people sign up, or press Start event to go live.',
+  open: 'Open for registration: everyone can see this event and sign up. Press Start event when it’s time to play.',
   ended: 'This event has ended. Results are final.',
 };
 
@@ -75,6 +80,8 @@ export default function App() {
   const { events, currentEvent, state, status, organizer, notice } = live;
   const { isOrganizer, authPending } = organizer;
   const [registerOpen, setRegisterOpen] = useState(false);
+  // An event a visitor is signing up for from the landing page, without leaving it.
+  const [registerFor, setRegisterFor] = useState(null);
   const [route, setRoute] = useState(readRoute);
   const routeId = route.eventId;
 
@@ -98,17 +105,18 @@ export default function App() {
   const routed = routeId && events?.find((e) => e.id === routeId);
   const adminOnly = ADMIN_ONLY_PAGES.includes(route.page);
   const isLive = currentEvent?.status === 'live';
+  const canSignUp = takesRegistrations(currentEvent);
   const players = state ? activePlayers(state) : [];
   const hasSlots = currentEvent && players.length < currentEvent.capacity;
   // An event's screen shows once it's the one being watched.
   const showEvent = Boolean(routed) && currentEvent?.id === routeId;
 
-  // Watch the event in the address; on the landing, watch the live event so
-  // its card can show who has signed up.
+  // Watch the event in the address. On the landing, watch the event being
+  // signed up for, or else the live event so its card can show who's in.
   useEffect(() => {
     if (routed) live.selectEvent(routed.id);
-    else if (!routeId && liveEvent) live.selectEvent(liveEvent.id);
-  }, [routed?.id, routeId, liveEvent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    else if (!routeId && (registerFor || liveEvent)) live.selectEvent(registerFor ?? liveEvent.id);
+  }, [routed?.id, routeId, liveEvent?.id, registerFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Once a remembered admin sign-in has had its chance: an event that can't be
   // seen (or no longer exists) leads back to the list of events; organizer
@@ -126,7 +134,8 @@ export default function App() {
   }, [live.createdId]);
 
   // Visitors opening a live event with open slots get the registration popup
-  // once; admins add players directly instead.
+  // once; admins add players directly instead. Events open for registration
+  // show their details page with a Register button instead.
   useEffect(() => {
     if (!showEvent || !isLive || !state || isOrganizer || authPending) return;
     if (live.myRegistration || !hasSlots || wasPrompted(currentEvent.id)) return;
@@ -134,10 +143,19 @@ export default function App() {
     setRegisterOpen(true);
   }, [showEvent, currentEvent?.id, isLive, Boolean(state), isOrganizer, authPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Registration closes with the event, or on leaving it.
+  // Registration closes when the event stops taking sign-ups (or ends, for
+  // admins managing a draft's list), or on leaving it.
+  const canManage = isOrganizer && currentEvent?.status !== 'ended';
   useEffect(() => {
-    if (!isLive || !showEvent) setRegisterOpen(false);
-  }, [isLive, showEvent, currentEvent?.id]);
+    if (!showEvent || !(canSignUp || canManage)) setRegisterOpen(false);
+  }, [canSignUp, canManage, showEvent, currentEvent?.id]);
+
+  // Signing up from the landing page ends on leaving it, or if the event
+  // stops taking sign-ups.
+  const signupEvent = events?.find((e) => e.id === registerFor);
+  useEffect(() => {
+    if (registerFor && (routeId || (events && !takesRegistrations(signupEvent)))) setRegisterFor(null);
+  }, [registerFor, routeId, signupEvent?.status, Boolean(events)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!events) {
     return (
@@ -169,11 +187,13 @@ export default function App() {
     />
   );
 
-  const registration = registerOpen && state && (
+  // The popup, on the event's screen or over the landing page.
+  const signingUpHere = registerFor && currentEvent?.id === registerFor;
+  const registration = (registerOpen || signingUpHere) && state && (
     <RegistrationModal
       event={currentEvent}
       players={players}
-      onCourtIds={new Set(state.courts.flatMap((c) => c.playerIds ?? []))}
+      onCourtIds={new Map(state.courts.flatMap((c) => (c.playerIds ?? []).map((id) => [id, c.id])))}
       myRegistration={live.myRegistration}
       isOrganizer={isOrganizer}
       notice={notice}
@@ -182,7 +202,10 @@ export default function App() {
       onLookup={live.lookupNickname}
       onRegister={live.register}
       onUnregister={live.unregister}
-      onClose={() => setRegisterOpen(false)}
+      onClose={() => {
+        setRegisterOpen(false);
+        setRegisterFor(null);
+      }}
     />
   );
 
@@ -199,24 +222,20 @@ export default function App() {
 
   if (!routed) {
     return (
-      <Landing
-        events={events}
-        liveState={isLive ? state : null}
-        status={status}
-        organizer={organizer}
-        notice={noticeBar}
-        onOpen={open}
-        onRegister={
-          !isOrganizer
-            ? (id) => {
-                open(id);
-                setRegisterOpen(true);
-              }
-            : null
-        }
-        onCreate={live.createEvent}
-        menu={menu || null}
-      />
+      <>
+        <Landing
+          events={events}
+          liveState={isLive ? state : null}
+          status={status}
+          organizer={organizer}
+          notice={noticeBar}
+          onOpen={open}
+          onRegister={!isOrganizer ? setRegisterFor : null}
+          onCreate={live.createEvent}
+          menu={menu || null}
+        />
+        {signingUpHere && registration}
+      </>
     );
   }
 
@@ -228,10 +247,13 @@ export default function App() {
       inPlayCount={state ? state.courts.filter(isPlaying).length : 0}
       isOrganizer={isOrganizer}
       onUpdate={live.updateEvent}
+      onOpenRegistration={live.openRegistration}
+      onCloseRegistration={live.closeRegistration}
       onStart={live.startEvent}
       onEnd={live.endEvent}
       onReopen={live.reopenEvent}
       onRegister={!isOrganizer ? () => setRegisterOpen(true) : null}
+      onManageRegistrations={isOrganizer ? () => setRegisterOpen(true) : null}
     />
   );
 
@@ -248,6 +270,23 @@ export default function App() {
           <p className="empty">Loading {routed.name}…</p>
         </section>
       </main>
+    );
+  }
+
+  // Visitors get the event's details page until it starts.
+  if (!isOrganizer && currentEvent.status === 'open') {
+    return (
+      <>
+        <EventDetails
+          event={currentEvent}
+          players={players}
+          nav={nav}
+          notice={noticeBar}
+          myRegistration={live.myRegistration}
+          onRegister={() => setRegisterOpen(true)}
+        />
+        {registration}
+      </>
     );
   }
 
@@ -271,6 +310,7 @@ export default function App() {
                 {BANNERS[currentEvent.status]}
               </p>
             )}
+            {currentEvent.status === 'open' && <EventInfo event={currentEvent} />}
             {noticeBar}
           </>
         }

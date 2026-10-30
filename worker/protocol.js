@@ -1,9 +1,17 @@
-import { newEventState, returningPlayer, tournamentReducer } from '../src/state/tournamentReducer.js';
+import {
+  cancelMatches,
+  newEventStateWithCourts,
+  returningPlayer,
+  tournamentReducer,
+} from '../src/state/tournamentReducer.js';
+import { MAX_COURTS, MIN_COURTS, parseCourts } from '../src/utils/eventInfo.js';
 import { DEFAULT_WEIGHTS, MATCH_MODES } from '../src/utils/matchmaking.js';
 import {
   registeredSkill,
   canUnregister,
+  activePlayers,
   canView,
+  closeRegistration,
   createEvent,
   endEvent,
   findEvent,
@@ -11,6 +19,8 @@ import {
   goLive,
   isFull,
   isWritable,
+  openRegistration,
+  takesRegistrations,
   updateEvent,
   validateDetails,
   validateNickname,
@@ -69,14 +79,24 @@ export function targetEventId(message) {
  * the sender, and whether every connection needs the events list
  * (broadcastEvents), the event's subscribers need its state (broadcastState),
  * or the signed-in admins need the roster (broadcastMembers).
+ *
+ * `claims` proves who made each registration: a private key per
+ * `<eventId>:<playerId>`, given only to the device that registered (in its
+ * `registered` reply) and needed to delete that registration unless signed in
+ * as admin. It's stored apart from the game state, so it's never broadcast.
+ *
+ * Each event in the list carries `signups` (its number of players) and
+ * `courts` (its number of courts), so event cards can show them without
+ * loading every event's game state.
  */
 export function handleMessage(input) {
-  const { message, session, events, members = [], eventId, state, failures } = input;
+  const { message, session, events, members = [], claims = {}, eventId, state, failures } = input;
   const result = {
     session,
     failures,
     events,
     members,
+    claims,
     eventId,
     state,
     replies: [],
@@ -97,13 +117,29 @@ export function handleMessage(input) {
   if (ADMIN_ONLY.has(msg.type) && !session.isOrganizer) {
     return reply(result, error('Only the admin can do that.'));
   }
-  return handler(result, msg, input);
+  return countEventStats(handler(result, msg, input));
+}
+
+/** Keeps the changed event's `signups` and `courts` in step with its state. */
+function countEventStats(result) {
+  if (!result.broadcastState || !result.eventId) return result;
+  const event = findEvent(result.events, result.eventId);
+  const signups = activePlayers(result.state).length;
+  const courts = result.state.courts.length;
+  if (!event || (event.signups === signups && event.courts === courts)) return result;
+  return {
+    ...result,
+    events: result.events.map((e) => (e.id === event.id ? { ...e, signups, courts } : e)),
+    broadcastEvents: true,
+  };
 }
 
 const ADMIN_ONLY = new Set([
   'action',
   'createEvent',
   'updateEvent',
+  'openRegistration',
+  'closeRegistration',
   'startEvent',
   'endEvent',
   'reopenEvent',
@@ -153,16 +189,17 @@ const HANDLERS = {
     return applyAction(result, { ...msg.action, match: { seed, weights } });
   },
 
-  // Visitors register themselves while the event is live (see joinEvent).
+  // Visitors register themselves while the event is open for registration
+  // or live (see joinEvent).
   register: (result, msg, input) => {
     const event = findEvent(result.events, msg.eventId);
-    if (event?.status !== 'live' || !result.state) {
-      return reply(result, error('Registration is only open while the event is live.'));
+    if (!takesRegistrations(event) || !result.state) {
+      return reply(result, error('Registration isn’t open for this event.'));
     }
     return joinEvent(result, msg, input, event, { registered: true });
   },
 
-  // Admins add players to a draft or live event the same way.
+  // Admins add players to any event that isn't over, the same way.
   addPlayer: (result, msg, input) => {
     const event = findEvent(result.events, msg.eventId);
     if (!isWritable(event) || !result.state) {
@@ -183,32 +220,39 @@ const HANDLERS = {
   },
 
   unregister: (result, msg, { seed, weights }) => {
+    const claimKey = `${msg.eventId}:${msg.playerId}`;
+    const isOwner = typeof msg.claim === 'string' && result.claims[claimKey] === msg.claim;
     const event = findEvent(result.events, msg.eventId);
     const allowed =
-      event?.status === 'live' || (result.session.isOrganizer && event?.status === 'draft');
+      takesRegistrations(event) || (result.session.isOrganizer && event?.status === 'draft');
     if (!allowed || !result.state) {
-      return reply(result, error('Registrations can only be changed while the event is live.'));
+      return reply(result, error('Registrations can only be changed while registration is open.'));
     }
-    const check = canUnregister(result.state, msg.playerId, result.session.isOrganizer);
+    const check = canUnregister(result.state, msg.playerId, result.session.isOrganizer, isOwner);
     if (check.error) return reply(result, error(check.error));
-    return applyAction(result, {
-      type: 'UNREGISTER_PLAYER',
-      playerId: msg.playerId,
-      match: { seed, weights },
-    });
+    const { [claimKey]: _used, ...claims } = result.claims;
+    return applyAction(
+      { ...result, claims },
+      { type: 'UNREGISTER_PLAYER', playerId: msg.playerId, match: { seed, weights } }
+    );
   },
 
   createEvent: (result, msg, { now, newId }) => {
     const valid = validateDetails(msg.details);
     if (valid.error) return reply(result, error(valid.error));
-    const { events } = createEvent(result.events, valid.details, { id: newId, now });
+    const courts = parseCourts(msg.details?.courts);
+    if (Number.isNaN(courts)) {
+      return reply(result, error(`Courts must be a whole number from ${MIN_COURTS} to ${MAX_COURTS}.`));
+    }
+    const { events } = createEvent(result.events, valid.details, { id: newId, now, courts });
     return reply(
-      // New events start with no courts and wait for the admin to start matches.
+      // New events start with their courts empty and wait for the admin to
+      // start matches.
       {
         ...result,
         events,
         eventId: newId,
-        state: newEventState,
+        state: newEventStateWithCourts(courts),
         broadcastEvents: true,
       },
       { type: 'created', eventId: newId }
@@ -221,11 +265,19 @@ const HANDLERS = {
     return changeEvents(result, updateEvent(result.events, msg.eventId, valid.details));
   },
 
+  openRegistration: (result, msg, { now }) =>
+    changeEvents(result, openRegistration(result.events, msg.eventId, now)),
+  closeRegistration: (result, msg) => changeEvents(result, closeRegistration(result.events, msg.eventId)),
   startEvent: (result, msg, { now }) => changeEvents(result, goLive(result.events, msg.eventId, now)),
   reopenEvent: (result, msg, { now }) => changeEvents(result, goLive(result.events, msg.eventId, now)),
   // Ending saves the final results with the event (see summarize).
-  endEvent: (result, msg, { now }) =>
-    changeEvents(result, endEvent(result.events, msg.eventId, now, result.state)),
+  // Matches still on court are called off (see cancelMatches).
+  endEvent: (result, msg, { now }) => {
+    const ended = changeEvents(result, endEvent(result.events, msg.eventId, now, result.state));
+    if (ended.events === result.events || !result.state) return ended;
+    const state = cancelMatches(result.state);
+    return state === result.state ? ended : { ...ended, state, broadcastState: true };
+  },
 
   addMember: (result, msg, { now, newId }) =>
     changeMembers(result, addPerson(result.members, msg.details, msg.memberType, { id: newId, now })),
@@ -245,7 +297,7 @@ function changeMembers(result, change) {
  * and skill level; sent again with `details`, it joins the list as a guest.
  * Players are linked to their person (memberId) for overall rankings.
  */
-function joinEvent(result, msg, { seed, weights, newId, now }, event, { registered }) {
+function joinEvent(result, msg, { seed, weights, newId, newToken, now }, event, { registered }) {
   if (isFull(result.state, event.capacity)) {
     return reply(result, error(fullMessage(result.state, event.capacity)));
   }
@@ -285,9 +337,13 @@ function joinEvent(result, msg, { seed, weights, newId, now }, event, { register
     members,
     broadcastMembers: members !== result.members,
   };
-  return registered
-    ? reply(next, { type: 'registered', eventId: msg.eventId, playerId, name: player.name, memberType: person.type })
-    : next;
+  if (!registered) return next;
+  // The private key that lets this device delete its own registration.
+  const claim = newToken ?? newId;
+  return reply(
+    { ...next, claims: { ...result.claims, [`${msg.eventId}:${playerId}`]: claim } },
+    { type: 'registered', eventId: msg.eventId, playerId, name: player.name, memberType: person.type, claim }
+  );
 }
 
 function applyAction(result, action) {

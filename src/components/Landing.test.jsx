@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { initialState } from '../state/tournamentReducer';
-import Landing from './Landing';
+import Landing, { daysUntil } from './Landing';
 
 afterEach(cleanup);
 
@@ -107,5 +107,41 @@ describe('Landing', () => {
   it('says when nothing is live', () => {
     renderLanding({ events: EVENTS.filter((e) => e.status === 'ended') });
     expect(screen.getByText('No event is live right now')).toBeTruthy();
+  });
+
+  it('shows events open for registration in a carousel, soonest first, with Register', async () => {
+    const user = userEvent.setup();
+    const open = [
+      { ...DETAILS, id: 'later', name: 'Later night', startsAt: '2026-11-20T18:00', status: 'open', signups: 4 },
+      { ...DETAILS, id: 'soon', name: 'Soon night', startsAt: '2026-11-06T18:00', status: 'open', signups: 1, capacity: 8 },
+    ];
+    const { onRegister, onOpen } = renderLanding({ events: [...EVENTS, ...open] });
+    const carousel = screen.getByRole('region', { name: /Open for registration/ });
+    const cards = within(carousel).getAllByRole('listitem');
+    expect(cards.map((c) => within(c).getByRole('button', { name: /^(Soon|Later) night$/ }).textContent)).toEqual([
+      'Soon night',
+      'Later night',
+    ]);
+    expect(cards[0].textContent).toContain('1/8 signed up');
+    expect(cards[0].textContent).toContain('7 spots left');
+    expect(within(cards[1]).getByRole('button', { name: 'Registrations for Later night' })).toBeTruthy();
+
+    await user.click(within(cards[0]).getByRole('button', { name: 'Register for Soon night' }));
+    expect(onRegister).toHaveBeenCalledWith('soon');
+    await user.click(within(cards[0]).getByRole('button', { name: 'Details for Soon night' }));
+    expect(onOpen).toHaveBeenCalledWith('soon');
+  });
+
+  it('leaves the carousel out when nothing is open for registration', () => {
+    renderLanding();
+    expect(screen.queryByRole('region', { name: /Open for registration/ })).toBeNull();
+  });
+
+  it('says how soon an event is', () => {
+    const now = new Date(2026, 9, 30, 21, 0);
+    expect(daysUntil('2026-10-30T23:00', now)).toBe('Today');
+    expect(daysUntil('2026-10-31T08:00', now)).toBe('Tomorrow');
+    expect(daysUntil('2026-11-04T08:00', now)).toBe('In 5 days');
+    expect(daysUntil('2026-10-29T08:00', now)).toBe('Date passed');
   });
 });

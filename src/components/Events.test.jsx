@@ -58,6 +58,47 @@ describe('EventForm', () => {
   });
 });
 
+describe('EventForm extra details', () => {
+  it('saves a description, a fee in pesos and how to pay', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<EventForm onSave={onSave} onCancel={() => {}} />);
+    await user.type(screen.getByLabelText('Event name'), 'Rally');
+    await user.type(screen.getByLabelText(/Description/), 'Bring water');
+    expect(screen.getByText('11/2000')).toBeTruthy();
+    await user.type(screen.getByLabelText('Fee in pesos'), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(screen.getByText(/Enter the fee in pesos/)).toBeTruthy();
+
+    await user.clear(screen.getByLabelText('Fee in pesos'));
+    await user.type(screen.getByLabelText('Fee in pesos'), '1,500');
+    await user.type(screen.getByLabelText('How to pay'), 'GCash 0917');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'Bring water', fee: 1500, paymentInfo: 'GCash 0917', courts: 2 })
+    );
+  });
+
+  it('asks for the number of courts only when creating', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const { unmount } = render(<EventForm onSave={onSave} onCancel={() => {}} />);
+    await user.type(screen.getByLabelText('Event name'), 'Rally');
+    await user.clear(screen.getByLabelText('Number of courts'));
+    await user.type(screen.getByLabelText('Number of courts'), '40');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(screen.getByText(/Courts must be a whole number from 1 to 30/)).toBeTruthy();
+    await user.clear(screen.getByLabelText('Number of courts'));
+    await user.type(screen.getByLabelText('Number of courts'), '4');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(onSave.mock.calls[0][0].courts).toBe(4);
+    unmount();
+
+    render(<EventForm event={{ ...EVENT, courts: 4 }} onSave={() => {}} onCancel={() => {}} />);
+    expect(screen.queryByLabelText('Number of courts')).toBeNull();
+  });
+});
+
 describe('AddPlayerForm', () => {
   it('is disabled when the event is full', () => {
     render(<AddPlayerForm onAdd={() => {}} full="Event is full (24/24)." />);
@@ -204,10 +245,14 @@ describe('RegistrationModal', () => {
     expect(screen.getByLabelText('Nickname').disabled).toBe(true);
   });
 
-  it('deletes a registration after confirming', async () => {
+  it('deletes your own registration after confirming, and only yours', async () => {
     const user = userEvent.setup();
-    const { onUnregister } = renderModal(stateWith(['Gwen', 'Frank']));
+    const { onUnregister } = renderModal(stateWith(['Gwen', 'Frank']), {
+      myRegistration: { playerId: '2', name: 'Frank' },
+    });
     const list = screen.getByRole('heading', { name: /Registered/ }).parentElement;
+    // Gwen's sign-up isn't this visitor's to delete.
+    expect(within(list).queryByRole('button', { name: "Delete Gwen's registration" })).toBeNull();
 
     await user.click(within(list).getByRole('button', { name: "Delete Frank's registration" }));
     await user.click(within(list).getByRole('button', { name: 'Keep' }));
@@ -225,8 +270,40 @@ describe('RegistrationModal', () => {
       type: 'ADD_PLAYER',
       player: { id: '5', name: 'Admin added', skill: 'Beginner' },
     });
-    renderModal(state, { event: { ...EVENT, capacity: 10 } });
+    renderModal(state, { event: { ...EVENT, capacity: 10 }, myRegistration: { playerId: '1', name: 'A' } });
     expect(screen.queryAllByRole('button', { name: /Delete .*registration/ })).toHaveLength(0);
+  });
+
+  it('shows admins the list to delete anyone not on court, without the sign-up form', async () => {
+    const user = userEvent.setup();
+    const { onUnregister, onClose } = renderModal(stateWith(['Gwen', 'Frank'], false), {
+      isOrganizer: true,
+      onCourtIds: new Set(),
+    });
+    expect(screen.getByRole('dialog', { name: 'Registrations for Friday Open Play' })).toBeTruthy();
+    expect(screen.queryByLabelText('Nickname')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+
+    const list = screen.getByRole('heading', { name: /Registered/ }).parentElement;
+    await user.click(within(list).getByRole('button', { name: "Delete Gwen's registration" }));
+    await user.click(within(list).getByRole('button', { name: 'Delete' }));
+    expect(onUnregister).toHaveBeenCalledWith('1');
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('warns admins that deleting someone on court calls off that match', async () => {
+    const user = userEvent.setup();
+    const { onUnregister } = renderModal(stateWith(['Gwen', 'Frank']), {
+      isOrganizer: true,
+      onCourtIds: new Map([['1', 2]]),
+    });
+    const list = screen.getByRole('heading', { name: /Registered/ }).parentElement;
+    await user.click(within(list).getByRole('button', { name: "Delete Gwen's registration" }));
+    expect(list.textContent).toContain('They’re on Court 2'.replace('’', "'"));
+    await user.click(within(list).getByRole('button', { name: 'Delete' }));
+    expect(onUnregister).toHaveBeenCalledWith('1');
   });
 });
 
@@ -237,6 +314,17 @@ describe('EventBar', () => {
     { ...EVENT, id: 'past', name: 'Last week', status: 'ended' },
   ];
 
+  it('gives admins a Registrations button, except on ended events', async () => {
+    const user = userEvent.setup();
+    const onManageRegistrations = vi.fn();
+    const props = { events, playerCount: 2, isOrganizer: true, onManageRegistrations };
+    const { rerender } = render(<EventBar {...props} currentEvent={events[1]} />);
+    await user.click(screen.getByRole('button', { name: 'Registrations' }));
+    expect(onManageRegistrations).toHaveBeenCalled();
+    rerender(<EventBar {...props} currentEvent={events[2]} />);
+    expect(screen.queryByRole('button', { name: 'Registrations' })).toBeNull();
+  });
+
   it('offers the right admin actions for each status', () => {
     const props = { events, playerCount: 0, isOrganizer: true };
     const { rerender } = render(<EventBar {...props} currentEvent={events[0]} />);
@@ -245,6 +333,31 @@ describe('EventBar', () => {
     expect(screen.getByRole('button', { name: 'End event' })).toBeTruthy();
     rerender(<EventBar {...props} currentEvent={events[2]} />);
     expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy();
+  });
+
+  it('opens a draft for registration, and closes it again', async () => {
+    const user = userEvent.setup();
+    const onOpenRegistration = vi.fn();
+    const onCloseRegistration = vi.fn();
+    const props = { events, playerCount: 0, isOrganizer: true, onOpenRegistration, onCloseRegistration };
+    const { rerender } = render(<EventBar {...props} currentEvent={events[0]} />);
+    await user.click(screen.getByRole('button', { name: 'Open registration' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open registration' }));
+    expect(onOpenRegistration).toHaveBeenCalledWith('draft');
+
+    const open = { ...events[0], status: 'open' };
+    rerender(<EventBar {...props} currentEvent={open} />);
+    expect(screen.getByText('Open for registration')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start event' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Close registration' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close registration' }));
+    expect(onCloseRegistration).toHaveBeenCalledWith('draft');
+  });
+
+  it('lets visitors register for an event open for registration', () => {
+    const open = { ...events[0], status: 'open' };
+    render(<EventBar events={[open]} currentEvent={open} playerCount={1} isOrganizer={false} onRegister={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Register' })).toBeTruthy();
   });
 
   it('offers to end the live event when starting another', async () => {

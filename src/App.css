@@ -3542,3 +3542,572 @@ button.icon-button.match-edit:hover:not(:disabled) {
 .edit-result .dialog-note {
   margin: 0;
 }
+
+/* Open for registration: sky blue, between draft amber and live lime. */
+.event-status-open {
+  color: var(--guest);
+  background: var(--guest-soft);
+}
+
+.eyebrow-open {
+  color: var(--guest);
+}
+
+.eyebrow-open::before {
+  background: var(--guest);
+  box-shadow: 0 0 0 4px var(--guest-soft);
+}
+
+.event-banner-open {
+  color: var(--guest);
+  background: var(--guest-soft);
+}
+
+/* ---------- Open for registration carousel ---------- */
+.upcoming-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.upcoming-head .landing-heading {
+  margin: 0;
+}
+
+.upcoming-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--guest);
+  background: var(--guest-soft);
+  font-size: 0.72rem;
+  letter-spacing: 0;
+}
+
+.carousel-arrows {
+  display: flex;
+  gap: 8px;
+}
+
+button.carousel-arrow {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 1.05rem;
+}
+
+button.carousel-arrow:hover:not(:disabled) {
+  background: var(--guest-soft);
+  border-color: color-mix(in srgb, var(--guest) 45%, var(--border));
+}
+
+/* Cards snap into place; the next one peeks in from the edge. */
+.carousel-track {
+  display: flex;
+  gap: 16px;
+  margin: 0 -4px;
+  padding: 4px 4px 12px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.upcoming-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 0 0 min(340px, 86%);
+  padding: 20px;
+  scroll-snap-align: start;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(420px 180px at 100% 0%, var(--guest-soft), transparent 70%),
+    var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+/* A sky-to-lime band across the top. */
+.upcoming-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(90deg, var(--guest), var(--accent));
+}
+
+.upcoming-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--guest) 45%, var(--border));
+}
+
+.upcoming-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.date-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 56px;
+  height: 60px;
+  border-radius: 14px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  line-height: 1;
+}
+
+.date-tile-month {
+  color: var(--guest);
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.date-tile-day {
+  margin-top: 4px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.upcoming-when {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.upcoming-soon {
+  align-self: flex-start;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--guest);
+  background: var(--guest-soft);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+button.upcoming-title {
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.upcoming-title:hover:not(:disabled) {
+  background: none;
+  color: var(--guest);
+}
+
+.upcoming-meta {
+  margin: -8px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.upcoming-card .capacity {
+  margin-top: 0;
+}
+
+.capacity-bar-open span {
+  background: linear-gradient(90deg, var(--guest), var(--accent));
+}
+
+.upcoming-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.upcoming-actions button {
+  flex: 1;
+  border-radius: 999px;
+}
+
+.carousel-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+button.carousel-dot {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+}
+
+button.carousel-dot::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: width 0.25s ease, margin 0.25s ease, background 0.25s ease;
+}
+
+button.carousel-dot:hover:not(:disabled) {
+  background: none;
+}
+
+button.carousel-dot.is-active::after {
+  width: 22px;
+  margin-left: -11px;
+  background: var(--guest);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upcoming-card,
+  button.carousel-dot::after {
+    transition: none;
+  }
+
+  .upcoming-card:hover {
+    transform: none;
+  }
+}
+
+/* ---------- Event details: fee, description, who's going ---------- */
+.event-form textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 10px 14px;
+  resize: vertical;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.event-form textarea:focus {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.char-count,
+.field-note {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.peso-input {
+  position: relative;
+  display: block;
+}
+
+.peso-input > span {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.dialog .peso-input input {
+  padding-left: 30px;
+}
+
+.fee-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent-text) 30%, transparent);
+}
+
+.fee-chip.fee-free {
+  color: var(--success);
+  background: var(--beginner-soft);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+}
+
+.upcoming-fee {
+  align-self: flex-start;
+  margin-top: -6px;
+}
+
+.details-hero {
+  padding: clamp(20px, 5vw, 40px) 4px clamp(18px, 4vw, 28px);
+}
+
+.details-hero h1 {
+  margin-top: 12px;
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  letter-spacing: -0.035em;
+}
+
+.details-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.details-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+}
+
+.details-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.details-card {
+  padding: 20px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.details-card h2 {
+  font-size: 1.05rem;
+  margin-bottom: 12px;
+}
+
+.event-info {
+  margin-bottom: 20px;
+}
+
+.details-main .event-info {
+  margin-bottom: 0;
+}
+
+.details-description {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.payment-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.details-description + .payment-box {
+  margin-top: 18px;
+}
+
+.event-info > .payment-box:first-child {
+  margin-top: 0;
+}
+
+.payment-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 800;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.payment-box > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.payment-how {
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Sticks beside the details on wide screens. */
+.signup-card {
+  position: sticky;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background:
+    radial-gradient(320px 160px at 100% 0%, var(--guest-soft), transparent 70%),
+    var(--surface);
+}
+
+.signup-fee {
+  margin: 0;
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.signup-fee span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.signup-card .capacity {
+  margin-top: 0;
+  max-width: none;
+}
+
+.signup-card button {
+  padding: 14px;
+  border-radius: 999px;
+  font-size: 1rem;
+}
+
+.signup-done {
+  margin: 0;
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.going-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.going-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--surface-raised);
+}
+
+.going-list .person-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 0.75rem;
+}
+
+.going-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .details-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On phones the sign-up card comes first, under the title. */
+  .signup-card {
+    position: static;
+    order: -1;
+  }
+}
+
+/* An ended event's courts: grayed out and closed. */
+.panel-closed .court-list {
+  filter: grayscale(1);
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
+
+.closed-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.closed-note {
+  margin: -8px 0 14px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.court-closed {
+  border-style: dashed;
+}
+
+.confirm-warning {
+  display: block;
+  margin-top: 4px;
+  color: var(--hold);
+  font-size: 0.8rem;
+  font-weight: 500;
+}

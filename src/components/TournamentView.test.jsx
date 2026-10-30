@@ -375,5 +375,19 @@ describe('TournamentView', () => {
     expect(within(court).getByRole('button', { name: 'Start Match' })).toBeTruthy();
     expect(within(court).getByText('P1 & P2')).toBeTruthy();
   });
+
+  it('grays out the courts of an ended event, whatever was left on them', () => {
+    let state = initialState;
+    for (const id of ['1', '2', '3', '4']) {
+      state = tournamentReducer(state, { type: 'ADD_PLAYER', player: { id, name: `P${id}`, skill: 'Beginner' } });
+    }
+    render(<TournamentView state={state} dispatch={() => {}} canEdit={false} event={{ id: 'e', name: 'Done', status: 'ended', capacity: 8 }} />);
+    const courts = screen.getByRole('heading', { name: 'Courts' }).closest('section');
+    expect(courts.className).toContain('panel-closed');
+    expect(courts.querySelector('.closed-chip').textContent).toBe('Closed');
+    expect(within(courts).getAllByText('Event ended.')).toHaveLength(2);
+    expect(within(courts).queryByText('P1 & P2')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Coming up' })).toBeNull();
+  });
 });
 

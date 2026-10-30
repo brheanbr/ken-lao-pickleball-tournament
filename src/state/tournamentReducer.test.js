@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tournamentReducer, initialState, newEventState } from './tournamentReducer';
+import { cancelMatches, tournamentReducer, initialState, newEventState } from './tournamentReducer';
 
 function addPlayers(state, count, skill = 'Beginner', startId = 1) {
   for (let i = 0; i < count; i++) {
@@ -290,6 +290,17 @@ describe('tournamentReducer', () => {
 
     // Only a match in play can be stopped.
     expect(tournamentReducer(stopped, { type: 'STOP_MATCH', courtId: 1 })).toEqual(stopped);
+  });
+
+  it('calls off every match on court when an event ends, without recording anything', () => {
+    // Court 1 in play, court 2 called up, one player waiting.
+    const state = startMatch(addPlayers(initialState, 9));
+    const ended = cancelMatches(state);
+    expect(ended.courts.every((c) => c.playerIds === null)).toBe(true);
+    expect(ended.queue).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    expect(ended.players).toEqual(state.players);
+    expect(ended.matchHistory).toEqual([]);
+    expect(cancelMatches(ended)).toBe(ended);
   });
 
   it('never calls up a removed player', () => {
@@ -583,9 +594,16 @@ describe('tournamentReducer', () => {
       expect(state.onHold).toEqual([]);
     });
 
-    it("doesn't delete a player who is on court", () => {
-      const state = addPlayers(initialState, 4);
-      expect(tournamentReducer(state, { type: 'UNREGISTER_PLAYER', playerId: '1' })).toBe(state);
+    it('deletes a player on court by calling off the match; the court calls up the next four', () => {
+      // 1–4 play on court 1; 5 waits.
+      let state = startMatch(addPlayers(initialState, 5));
+      state = tournamentReducer(state, { type: 'UNREGISTER_PLAYER', playerId: '1' });
+      expect(state.players['1']).toBeUndefined();
+      expect(state.matchHistory).toEqual([]);
+      // The other three go first, so they're called straight back with 5.
+      expect(state.courts[0]).toMatchObject({ status: 'pending', startedAt: null });
+      expect([...state.courts[0].playerIds].sort()).toEqual(['2', '3', '4', '5']);
+      expect(state.queue).toEqual([]);
     });
   });
 

@@ -52,9 +52,12 @@ export default function ConfirmDialog({
         <h2 id="confirm-dialog-title">{title}</h2>
         {children}
         <div className="dialog-actions">
-          <button type="button" className="ghost" ref={cancelRef} onClick={onCancel}>
-            {cancelLabel}
-          </button>
+          {/* A null cancelLabel leaves just the one button. */}
+          {cancelLabel && (
+            <button type="button" className="ghost" ref={cancelRef} onClick={onCancel}>
+              {cancelLabel}
+            </button>
+          )}
           <button
             type="button"
             ref={confirmRef}

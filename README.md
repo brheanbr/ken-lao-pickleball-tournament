@@ -34,15 +34,28 @@ courts, leaderboard and match history.
   drafts and **+ New event** here.
 
 - **Create:** as admin, press **+ New event** and enter the name, location, date and time,
-  and capacity (the most players who can take part). It starts as a **draft** that only
-  admins can see, with no courts: add them with **+ Add Court** and set up players privately.
-- **Start:** press **Start event** when you're ready; everyone can then watch it live. The
+  capacity (the most players who can take part) and number of courts (2 by default; add or
+  remove courts later from the Courts panel). Optionally add a **description** (up to 2,000
+  characters), a **fee** in pesos (blank is free) and **how to pay** (e.g. a GCash number).
+  It starts as a **draft** that only admins can see.
+- **Open for registration:** press **Open registration** on a draft to publish it before
+  the day. Everyone sees it in the **Open for registration** carousel on the landing page
+  (soonest first, with date, open spots and a **Register** button) and can sign up while
+  there are slots. Any number of events can be open at once. **Close registration** takes
+  it back to a draft, keeping sign-ups.
+- **Event details:** opening an event that's open for registration shows visitors its
+  details page: the description, fee and how to pay, open spots with a **Register** button,
+  and **Who's going**, each tagged Member or Guest. Admins see the same details above the
+  event's controls.
+- **Start:** press **Start event** when you're ready (from a draft or an event open for
+  registration); everyone can then watch it live. The
   date is for information: starting early just asks you to confirm. Only one event can be
   live, so starting another offers to end the current one.
 - **Start matches:** a new event's courts stay empty until the admin presses **Start
   matches** in the Courts panel, so everyone can register (and sign-ups can still be
   deleted) first. From then on, courts fill automatically from Up Next.
-- **Register:** while an event is live and has open slots, visitors get a popup to sign up
+- **Register:** while an event is open for registration or live and has open slots,
+  visitors can sign up (from the carousel, the live card, or the event's page)
   with their nickname. After a couple of letters, matching people on the members and
   guests list are offered ("Are you Ana Reyes?"); **Yes, that's me** registers them.
   Typing a listed nickname in full (any capitalisation) works too. Either way they join
@@ -50,13 +63,22 @@ courts, leaderboard and match history.
   default), then registers and joins the list as a **guest**. The list of registrations
   tags each person **Member** or **Guest**. The admin can tap a player's level to change it.
 - **Add Player** (admins) works the same way: matching people are offered as you type, and
-  a new nickname needs a gender and skill level and joins the list as a guest. The popup lists who's registered. Anyone can delete a sign-up made
-  through the popup, as long as that player hasn't played yet and isn't on court; after
-  that, only the admin can remove them.
+  a new nickname needs a gender and skill level and joins the list as a guest.
+- **Deleting a sign-up:** the popup lists who's registered. Visitors can only delete their
+  own registration, from the device they registered on, as long as they haven't played yet
+  and aren't on court. The server checks a private key it gave that device when it
+  registered (kept apart from the shared event data, so nobody else ever sees it). Admins
+  press **Registrations** in the event's details bar for the list, and can delete anyone
+  (e.g. someone who backed out); their spot opens up again. Deleting someone on a court
+  calls off that court's match with no result: the other players go back to the front
+  of Up Next and the court calls up a new matchup (the confirmation says so). Unlike
+  **Remove**, which keeps a player's record with an Out badge, deleting leaves no trace.
 - **Capacity:** once an event is full, registration and Add Player close. Removed players
   free a spot; players on hold still count.
 - **End:** **End event** moves it to **Past events** on the landing page, where everyone can
-  still see the results; nothing can be changed. Its top three are saved with it for the
+  still see the results; nothing can be changed. Matches still on court are cancelled (no
+  result is recorded; their players go back to Up Next), and the Courts panel is grayed
+  out and marked **Closed**. Its top three are saved with it for the
   card. **Reopen** brings it back if it was ended by mistake.
 - **Edit details** works at any stage.
 

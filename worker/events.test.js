@@ -5,7 +5,10 @@ import {
   canView,
   createEvent,
   endEvent,
+  closeRegistration,
   goLive,
+  openRegistration,
+  takesRegistrations,
   isFull,
   migrateLegacy,
   summarize,
@@ -32,9 +35,26 @@ function withPlayers(count, extra = {}) {
 describe('validateDetails', () => {
   it('accepts and tidies valid details', () => {
     expect(validateDetails({ ...DETAILS, name: '  Friday Open Play ', capacity: '16' })).toEqual({
-      details: DETAILS,
+      details: { ...DETAILS, description: '', fee: 0, paymentInfo: '' },
     });
     expect(validateDetails({ ...DETAILS, location: '' }).details.location).toBe('');
+  });
+
+  it('keeps a description, a fee in pesos and how to pay', () => {
+    const { details } = validateDetails({
+      ...DETAILS,
+      description: '  Bring water.\nParking at the back. ',
+      fee: '₱1,500',
+      paymentInfo: ' GCash 0917 123 4567 ',
+    });
+    expect(details).toMatchObject({
+      description: 'Bring water.\nParking at the back.',
+      fee: 1500,
+      paymentInfo: 'GCash 0917 123 4567',
+    });
+    expect(validateDetails({ ...DETAILS, description: 'x'.repeat(2001) }).error).toMatch(/2000/);
+    expect(validateDetails({ ...DETAILS, fee: '-20' }).error).toMatch(/fee/);
+    expect(validateDetails({ ...DETAILS, paymentInfo: 'x'.repeat(301) }).error).toMatch(/300/);
   });
 
   it('rejects missing or out-of-range details', () => {
@@ -77,6 +97,26 @@ describe('event lifecycle', () => {
     events = endEvent(events, 'a', NOW).events;
     events = goLive(events, 'b', NOW).events;
     expect(goLive(events, 'a', NOW).error).toMatch(/first/); // reopen blocked while b is live
+  });
+
+  it('opens a draft for registration, visible to everyone, and closes it again', () => {
+    let events = create(create([], 'a'), 'b');
+    events = openRegistration(events, 'a', NOW).events;
+    events = openRegistration(events, 'b', NOW).events;
+    expect(events.map((e) => e.status)).toEqual(['open', 'open']); // any number at once
+    expect(events[0].openedAt).toBe(new Date(NOW).toISOString());
+    expect(visibleEvents(events, false)).toHaveLength(2);
+    expect(takesRegistrations(events[0])).toBe(true);
+    expect(openRegistration(events, 'a', NOW).error).toMatch(/Only a draft/);
+
+    events = closeRegistration(events, 'b').events;
+    expect(events[1].status).toBe('draft');
+    expect(closeRegistration(events, 'b').error).toBeTruthy();
+
+    // An event open for registration starts like a draft.
+    events = goLive(events, 'a', NOW).events;
+    expect(events[0].status).toBe('live');
+    expect(takesRegistrations(events[0])).toBe(true);
   });
 
   it('only ends live events', () => {
@@ -152,11 +192,14 @@ describe('registration', () => {
     expect(validateNickname(state, 'p1').error).toMatch(/already registered/);
   });
 
-  it('lets anyone delete a self-registration that has not played and is not on court', () => {
+  it('lets visitors delete only their own registration, before they play or go on court', () => {
     // 1–4 are called up to a court; 5 and 6 wait.
     const state = withPlayers(6, { registered: true });
-    expect(canUnregister(state, '5', false)).toEqual({ ok: true });
-    expect(canUnregister(state, '1', false).error).toMatch(/on a court/);
+    expect(canUnregister(state, '5', false, true)).toEqual({ ok: true });
+    expect(canUnregister(state, '5', false, false).error).toMatch(/only delete your own/);
+    expect(canUnregister(state, '1', false, true).error).toMatch(/on a court/);
+    // Admins can, even on court.
+    expect(canUnregister(state, '1', true)).toEqual({ ok: true });
   });
 
   it('leaves players the admin added, or who have played, to the admin', () => {
@@ -168,7 +211,7 @@ describe('registration', () => {
     state = tournamentReducer(state, { type: 'START_MATCH', courtId: 1, startedAt: 'x' });
     state = tournamentReducer(state, { type: 'FINISH_MATCH', courtId: 1, scores: [11, 3], finishedAt: 'y' });
     const played = state.queue.find((id) => state.players[id].wins + state.players[id].losses > 0);
-    expect(canUnregister(state, played, false).error).toMatch(/already played/);
+    expect(canUnregister(state, played, false, true).error).toMatch(/already played/);
     expect(canUnregister(state, played, true)).toEqual({ ok: true });
   });
 });

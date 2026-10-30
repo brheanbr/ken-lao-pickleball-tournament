@@ -175,7 +175,11 @@ export function useLiveTournament() {
       registered(msg) {
         setNewcomer(null);
         setRegistrations((prev) => {
-          const next = { ...prev, [msg.eventId]: { playerId: msg.playerId, name: msg.name } };
+          // `claim` is this device's private key for deleting its own registration.
+          const next = {
+            ...prev,
+            [msg.eventId]: { playerId: msg.playerId, name: msg.name, claim: msg.claim },
+          };
           writeStored(REGISTRATIONS_KEY, next);
           return next;
         });
@@ -278,6 +282,8 @@ export function useLiveTournament() {
     dispatch: (action) => forCurrent('action', { action }),
     createEvent: (details) => send({ type: 'createEvent', details }),
     updateEvent: (eventId, details) => send({ type: 'updateEvent', eventId, details }),
+    openRegistration: (eventId) => send({ type: 'openRegistration', eventId }),
+    closeRegistration: (eventId) => send({ type: 'closeRegistration', eventId }),
     startEvent: (eventId) => send({ type: 'startEvent', eventId }),
     endEvent: (eventId) => send({ type: 'endEvent', eventId }),
     reopenEvent: (eventId) => send({ type: 'reopenEvent', eventId }),
@@ -288,7 +294,8 @@ export function useLiveTournament() {
     nicknameMatches,
     // Admins: add a player by nickname, with `details` for someone new.
     addPlayer: (nickname, details) => forCurrent('addPlayer', { nickname, details }),
-    unregister: (playerId) => forCurrent('unregister', { playerId }),
+    unregister: (playerId) =>
+      forCurrent('unregister', { playerId, claim: registrations[currentEventId]?.claim }),
     members,
     addMember: (details, memberType) => send({ type: 'addMember', details, memberType }),
     updateMember: (memberId, changes) => send({ type: 'updateMember', memberId, changes }),

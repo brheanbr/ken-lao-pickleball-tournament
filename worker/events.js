@@ -1,14 +1,16 @@
 import { SKILL_LEVELS } from '../src/constants/skillLevels.js';
 import { pointDiff, rankPlayers } from '../src/utils/leaderboard.js';
 import { MAX_NICKNAME } from '../src/constants/members.js';
+import { MAX_DESCRIPTION, MAX_PAYMENT_INFO, parseFee } from '../src/utils/eventInfo.js';
 
 /**
  * The rules for events: their details, who can see them, starting and ending
  * them, capacity and self-registration. Pure, so they're easy to test; the
  * protocol applies them and the Durable Object stores the results.
  *
- * An event is a draft (only admins can see it), live (everyone, one at a
- * time) or ended (everyone, read-only).
+ * An event is a draft (only admins can see it), open for registration
+ * (everyone can see it and sign up; any number at once), live (everyone, one
+ * at a time) or ended (everyone, read-only).
  */
 
 export const MIN_CAPACITY = 4;
@@ -31,6 +33,10 @@ export function validateDetails(details) {
   const location = String(details?.location ?? '').trim();
   const startsAt = String(details?.startsAt ?? '');
   const capacity = Number(details?.capacity);
+  // Optional: what to expect, the fee in pesos (blank is free) and how to pay.
+  const description = String(details?.description ?? '').trim();
+  const fee = parseFee(details?.fee);
+  const paymentInfo = String(details?.paymentInfo ?? '').trim();
 
   if (!name) return { error: 'Give the event a name.' };
   if (name.length > MAX_NAME) return { error: `Keep the name under ${MAX_NAME} characters.` };
@@ -43,7 +49,14 @@ export function validateDetails(details) {
   if (!Number.isInteger(capacity) || capacity < MIN_CAPACITY || capacity > MAX_CAPACITY) {
     return { error: `Capacity must be a whole number from ${MIN_CAPACITY} to ${MAX_CAPACITY}.` };
   }
-  return { details: { name, location, startsAt, capacity } };
+  if (description.length > MAX_DESCRIPTION) {
+    return { error: `Keep the description under ${MAX_DESCRIPTION} characters.` };
+  }
+  if (Number.isNaN(fee)) return { error: 'Enter the fee in pesos, like 200 or 150.50.' };
+  if (paymentInfo.length > MAX_PAYMENT_INFO) {
+    return { error: `Keep how to pay under ${MAX_PAYMENT_INFO} characters.` };
+  }
+  return { details: { name, location, startsAt, capacity, description, fee, paymentInfo } };
 }
 
 /** Admins see every event; everyone else never sees drafts. */
@@ -55,11 +68,14 @@ export const canView = (event, isOrganizer) =>
   Boolean(event) && (isOrganizer || event.status !== 'draft');
 
 /** Ended events are read-only. */
-export const isWritable = (event) => event?.status === 'draft' || event?.status === 'live';
+export const isWritable = (event) => ['draft', 'open', 'live'].includes(event?.status);
+
+/** Visitors can sign up while an event is open for registration or live. */
+export const takesRegistrations = (event) => event?.status === 'open' || event?.status === 'live';
 
 export const findEvent = (events, id) => events.find((e) => e.id === id);
 
-export function createEvent(events, details, { id, now }) {
+export function createEvent(events, details, { id, now, courts = 0 }) {
   const event = {
     id,
     ...details,
@@ -67,6 +83,8 @@ export function createEvent(events, details, { id, now }) {
     createdAt: new Date(now).toISOString(),
     startedAt: null,
     endedAt: null,
+    signups: 0,
+    courts,
   };
   return { events: [...events, event], event };
 }
@@ -76,9 +94,24 @@ export function updateEvent(events, id, details) {
   return { events: events.map((e) => (e.id === id ? { ...e, ...details } : e)) };
 }
 
+/** Publishes a draft so everyone can see it and register. */
+export function openRegistration(events, id, now) {
+  const event = findEvent(events, id);
+  if (event?.status !== 'draft') return { error: 'Only a draft can be opened for registration.' };
+  const openedAt = new Date(now).toISOString();
+  return { events: events.map((e) => (e.id === id ? { ...e, status: 'open', openedAt } : e)) };
+}
+
+/** Takes an event open for registration back to a draft; sign-ups are kept. */
+export function closeRegistration(events, id) {
+  const event = findEvent(events, id);
+  if (event?.status !== 'open') return { error: 'Registration isn’t open for that event.' };
+  return { events: events.map((e) => (e.id === id ? { ...e, status: 'draft' } : e)) };
+}
+
 /**
- * Starts a draft, or reopens an ended event. Only one event can be live, so
- * another live event must be ended first.
+ * Starts a draft or an event open for registration, or reopens an ended
+ * event. Only one event can be live, so another live event must be ended first.
  */
 export function goLive(events, id, now) {
   const event = findEvent(events, id);
@@ -148,21 +181,23 @@ export function validateNickname(state, nickname) {
 }
 
 /**
- * Whether a registration can be deleted. Admins can delete anyone who isn't
- * on court. Everyone else can only delete people who registered themselves,
- * haven't played yet and aren't on court; after that it's an admin's call.
+ * Whether a registration can be deleted. Admins can delete anyone, even on
+ * court (that court's match is called off). Everyone else can only delete
+ * their own registration (`isOwner`: made from their device), and only while
+ * off court and before they've played; after that it's an admin's call.
  */
-export function canUnregister(state, playerId, isOrganizer) {
+export function canUnregister(state, playerId, isOrganizer, isOwner = false) {
   const player = state.players[playerId];
   if (!player || player.removed) return { error: "That registration doesn't exist." };
+  if (isOrganizer) return { ok: true };
   if (state.courts.some((c) => c.playerIds?.includes(playerId))) {
     return { error: `${player.name} is on a court right now.` };
   }
-  if (isOrganizer) return { ok: true };
   if (!player.registered) return { error: 'Only the admin can remove players they added.' };
   if (player.wins + player.losses > 0) {
     return { error: `${player.name} has already played, so only the admin can remove them.` };
   }
+  if (!isOwner) return { error: 'You can only delete your own registration.' };
   return { ok: true };
 }
 

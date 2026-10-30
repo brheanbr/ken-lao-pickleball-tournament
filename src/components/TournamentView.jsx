@@ -44,6 +44,7 @@ export default function TournamentView({
     allPlayers.filter((p) => p.memberType === 'guest').map((p) => p.name.toLowerCase())
   );
   const capacity = event?.capacity;
+  const ended = event?.status === 'ended';
   const full =
     capacity && activePlayers.length >= capacity
       ? `Event is full (${activePlayers.length}/${capacity}).`
@@ -94,10 +95,12 @@ export default function TournamentView({
       )}
 
       <div className="layout">
-        <section className="panel">
+        <section className={ended ? 'panel panel-closed' : 'panel'}>
           <div className="panel-head">
             <h2>Courts</h2>
-            {canEdit ? (
+            {ended ? (
+              <span className="closed-chip">Closed</span>
+            ) : canEdit ? (
               <label className="auto-start" title="Start each court's next match as soon as its result is recorded">
                 <span>Auto-start</span>
                 <span className="switch">
@@ -115,12 +118,18 @@ export default function TournamentView({
               state.autoStart && <span className="auto-start-chip">⚡ Auto-start on</span>
             )}
           </div>
+          {ended && (
+            <p className="closed-note">
+              This event has ended, so its courts are closed. Matches still being played were
+              cancelled and not recorded.
+            </p>
+          )}
           {state.autoStart && canEdit && (
             <p className="auto-start-note">
               Each court&apos;s next match starts as soon as its result is recorded.
             </p>
           )}
-          {state.playStarted === false && (
+          {state.playStarted === false && !ended && (
             <StartMatches
               waiting={queuedPlayers.length}
               courts={state.courts.length}
@@ -129,6 +138,7 @@ export default function TournamentView({
           )}
           <CourtList
             waitingForStart={state.playStarted === false}
+            closed={ended}
             courts={state.courts}
             players={state.players}
             queuedPlayers={queuedPlayers}
@@ -162,7 +172,7 @@ export default function TournamentView({
           <h2>
             Up Next <span className="count">{queuedPlayers.length}</span>
           </h2>
-          <ComingUp state={state} partners={partners} />
+          {!ended && <ComingUp state={state} partners={partners} />}
           <PlayerQueue
             players={queuedPlayers}
             partnerOf={partnerOf}

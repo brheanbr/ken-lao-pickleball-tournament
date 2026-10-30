@@ -61,6 +61,7 @@ export default function Court({
   queuedPlayers,
   partners = NO_PARTNERS,
   waitingForStart = false,
+  closed = false,
   canEdit,
   onStart,
   onFinish,
@@ -88,6 +89,16 @@ export default function Court({
           onSave={handleSaveMatchup}
           onCancel={() => setIsEditing(false)}
         />
+      </div>
+    );
+  }
+
+  // An ended event's courts are closed, whatever was on them.
+  if (closed) {
+    return (
+      <div className="court court-closed">
+        <CourtHeader courtId={court.id} label="Closed" />
+        <p className="empty">Event ended.</p>
       </div>
     );
   }
