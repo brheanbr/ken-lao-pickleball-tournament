@@ -1,3 +1,5 @@
+import ThemeToggle from './ThemeToggle';
+
 /**
  * The slim bar at the top of the landing and organizer pages: brand on the
  * left; connection status, any actions and the sign-in or menu on the right.
@@ -17,6 +19,7 @@ export default function TopBar({ status = 'live', children }) {
             {status === 'offline' ? 'Reconnecting…' : 'Connecting…'}
           </span>
         )}
+        <ThemeToggle />
         {children}
       </span>
     </nav>

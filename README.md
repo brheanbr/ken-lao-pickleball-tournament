@@ -99,6 +99,12 @@ courts, leaderboard and match history.
 
 The event that existed before this feature appears under Past events as "Open Play".
 
+## Dark and light mode
+
+The app always starts in dark mode, whatever the device's setting. The sun / moon button
+at the top of every page switches to light mode and back; the choice is remembered on that
+device.
+
 ## Organizer menu
 
 Signed-in admins get a round **menu** button (☰) at the top right of every page, including
@@ -252,7 +258,7 @@ src/
   components/TournamentView.jsx  The event screen; read-only for viewers (tested)
   components/                    Other UI components
   App.jsx                        Connects the live event to the view
-  App.css                        Theme tokens and styles (dark, with automatic light mode)
+  App.css                        Theme tokens and styles (dark by default; light via the toggle)
 worker/
   index.js                       Cloudflare Worker: routes /api/live, serves the app
   TournamentRoom.js              Durable Object holding the shared event

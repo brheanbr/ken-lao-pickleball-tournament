@@ -1,3 +1,5 @@
+import ThemeToggle from './ThemeToggle';
+
 /**
  * Sticks to the top of an event's screen, so the way back to all events is
  * always in reach, even far down the leaderboard. Admins' menu sits on the
@@ -15,7 +17,10 @@ export default function EventNav({ event, onBack, menu = null }) {
           <span className="event-nav-name">{event.name}</span>
         </span>
       )}
-      {menu && <span className="event-nav-menu">{menu}</span>}
+      <span className="event-nav-menu">
+        <ThemeToggle />
+        {menu}
+      </span>
     </nav>
   );
 }
