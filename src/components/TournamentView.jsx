@@ -173,7 +173,8 @@ export default function TournamentView({
               }
               onRemove={(courtId) => dispatch({ type: 'REMOVE_COURT', courtId })}
               onStop={(courtId) => dispatch({ type: 'STOP_MATCH', courtId })}
-              onAdd={() => dispatch({ type: 'ADD_COURT' })}
+              onAdd={(name) => dispatch({ type: 'ADD_COURT', name })}
+            onRename={(courtId, name) => dispatch({ type: 'RENAME_COURT', courtId, name })}
             />
           </section>
 

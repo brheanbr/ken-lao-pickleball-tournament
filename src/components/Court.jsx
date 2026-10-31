@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { isPending } from '../state/tournamentReducer';
+import { courtLabel, isPending } from '../state/tournamentReducer';
 import { splitIntoTeams } from '../utils/matchmaking';
 import { isValidResult } from '../utils/results';
 import { formatDuration } from '../utils/time';
 import ConfirmDialog from './ConfirmDialog';
+import CourtForm from './CourtForm';
 import MatchupEditor from './MatchupEditor';
 import SkillBadge from './SkillBadge';
 import { TeamNames } from './PlayerName';
@@ -68,9 +69,30 @@ export default function Court({
   onChangeMatchup,
   onRemove,
   onStop,
+  courts = [],
+  onRename = null,
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  // Every state's header shows the court's name and, for admins, its rename
+  // button (the rename dialog opens over the page, whatever the court's state).
+  const header = (props) => (
+    <>
+      <CourtHeader court={court} onRename={onRename ? () => setIsRenaming(true) : null} {...props} />
+      {isRenaming && (
+        <CourtForm
+          courts={courts}
+          court={court}
+          onSave={(name) => {
+            onRename(name);
+            setIsRenaming(false);
+          }}
+          onCancel={() => setIsRenaming(false)}
+        />
+      )}
+    </>
+  );
   const kickoff = useKickoff(court);
 
   function handleSaveMatchup(playerIds) {
@@ -81,7 +103,7 @@ export default function Court({
   if (isEditing && canEdit) {
     return (
       <div className="court court-editing">
-        <CourtHeader courtId={court.id} label="Edit matchup" />
+        {header({ label: 'Edit matchup' })}
         <MatchupEditor
           initialIds={court.playerIds}
           candidates={[...players, ...queuedPlayers]}
@@ -97,7 +119,7 @@ export default function Court({
   if (closed) {
     return (
       <div className="court court-closed">
-        <CourtHeader courtId={court.id} label="Closed" />
+        {header({ label: 'Closed' })}
         <p className="empty">Event ended.</p>
       </div>
     );
@@ -106,7 +128,7 @@ export default function Court({
   if (!players) {
     return (
       <div className="court">
-        <CourtHeader courtId={court.id} label="Open" />
+        {header({ label: 'Open' })}
         <p className="empty">
           {waitingForStart ? 'Waiting for matches to start.' : 'Waiting for 4 players.'}
         </p>
@@ -124,7 +146,7 @@ export default function Court({
   if (isPending(court)) {
     return (
       <div className="court court-pending">
-        <CourtHeader courtId={court.id} label="Next up" players={players} />
+        {header({ label: 'Next up', players })}
         <MatchedBy rule={court.matchedBy} />
         <Matchup players={players} partners={partners} />
         {canEdit && (
@@ -147,12 +169,7 @@ export default function Court({
   return (
     <div className={kickoff === null ? 'court court-active' : 'court court-active court-kickoff'}>
       {kickoff !== null && <Kickoff count={kickoff} players={players} />}
-      <CourtHeader
-        courtId={court.id}
-        label="In play"
-        players={players}
-        startedAt={court.startedAt}
-      />
+      {header({ label: 'In play', players, startedAt: court.startedAt })}
       <MatchedBy rule={court.matchedBy} />
       {canEdit ? (
         <>
@@ -169,7 +186,7 @@ export default function Court({
           </div>
           {isStopping && (
             <ConfirmDialog
-              title={`Stop the match on Court ${court.id}?`}
+              title={`Stop the match on ${courtLabel(court)}?`}
               confirmLabel="Stop match"
               danger
               onConfirm={() => {
@@ -255,13 +272,25 @@ function TeamUpTag({ team, partners }) {
   );
 }
 
-function CourtHeader({ courtId, label, players, startedAt }) {
+function CourtHeader({ court, onRename, label, players, startedAt }) {
   const skills = new Set(players?.map((p) => p.skill));
 
   return (
     <div className="court-header">
       <div className="court-title">
-        <h3>Court {courtId}</h3>
+        <h3>{courtLabel(court)}</h3>
+        {onRename && (
+          <button
+            className="icon-button court-rename"
+            onClick={onRename}
+            aria-label={`Rename ${courtLabel(court)}`}
+            title="Rename court"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" />
+            </svg>
+          </button>
+        )}
         <span className="status">{label}</span>
         {startedAt && <MatchTimer startedAt={startedAt} />}
       </div>

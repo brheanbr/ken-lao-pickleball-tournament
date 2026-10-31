@@ -53,7 +53,8 @@ function MatchRow({ match, guestNames, onEdit }) {
   return (
     <li>
       <div className="match-meta">
-        Match {match.id} · Court {match.courtId} · {formatTime(match.finishedAt)}
+        {/* Matches recorded before courts had names show the court's number. */}
+        Match {match.id} · {match.courtName ?? `Court ${match.courtId}`} · {formatTime(match.finishedAt)}
         {match.durationMs != null && (
           <span className="match-duration"> · ⏱ {formatDuration(match.durationMs)}</span>
         )}

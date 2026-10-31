@@ -232,6 +232,10 @@ Pushing to `main` deploys automatically through Workers Builds.
 - **Colour cues:** Hold is orange, Remove red and Back in green; on the leaderboard, wins are
   green and losses red.
 
+- **Court names:** **+ Add Court** asks for the court's number or name first (it starts
+  with the next free number). A number shows as "Court 7", anything else as typed ("Center
+  Court"); names must be different. The ✎ beside a court's name renames it at any time,
+  even mid-match. Match History keeps the name a court had when each match was played.
 - **Stop match:** an admin can call off a match in play with **Stop match** (after a
   confirmation). No result is recorded and the clock resets; the court goes back to
   **Next up** with the same players, ready to change the matchup, remove the court (its

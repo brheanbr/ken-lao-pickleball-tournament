@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { cancelMatches, tournamentReducer, initialState, newEventState } from './tournamentReducer';
+import {
+  cancelMatches,
+  courtLabel,
+  tournamentReducer,
+  initialState,
+  newEventState,
+  validCourtName,
+} from './tournamentReducer';
 
 function addPlayers(state, count, skill = 'Beginner', startId = 1) {
   for (let i = 0; i < count; i++) {
@@ -102,6 +109,7 @@ describe('tournamentReducer', () => {
       {
         id: 1,
         courtId: 1,
+        courtName: 'Court 1',
         teams: [
           ['P1', 'P2'],
           ['P3', 'P4'],
@@ -301,6 +309,47 @@ describe('tournamentReducer', () => {
     expect(ended.players).toEqual(state.players);
     expect(ended.matchHistory).toEqual([]);
     expect(cancelMatches(ended)).toBe(ended);
+  });
+
+  describe('court names', () => {
+    it('shows numbers as "Court N" and other names as given', () => {
+      expect(courtLabel({ id: 3 })).toBe('Court 3');
+      expect(courtLabel({ id: 3, name: '7' })).toBe('Court 7');
+      expect(courtLabel({ id: 3, name: 'Center Court' })).toBe('Center Court');
+    });
+
+    it('adds a court with a name, or the next number without one', () => {
+      let state = tournamentReducer(initialState, { type: 'ADD_COURT', name: '  Center   Court ' });
+      expect(state.courts[2]).toMatchObject({ id: 3, name: 'Center Court' });
+      state = tournamentReducer(state, { type: 'ADD_COURT' });
+      expect(courtLabel(state.courts[3])).toBe('Court 4');
+    });
+
+    it('refuses empty, too long and duplicate names', () => {
+      const state = tournamentReducer(initialState, { type: 'ADD_COURT', name: 'Center Court' });
+      for (const name of ['  ', 'x'.repeat(25), 'center court', '1']) {
+        expect(tournamentReducer(state, { type: 'ADD_COURT', name })).toBe(state);
+      }
+      expect(validCourtName(state.courts, '2').error).toMatch(/already a Court 2/);
+      // A court keeps its own name when renamed to it.
+      expect(validCourtName(state.courts, 'Center Court', 3).name).toBe('Center Court');
+    });
+
+    it('renames a court in play without stopping the match, and keeps names through resets', () => {
+      let state = startMatch(addPlayers(initialState, 5));
+      state = tournamentReducer(state, { type: 'RENAME_COURT', courtId: 1, name: 'Center Court' });
+      expect(state.courts[0]).toMatchObject({ name: 'Center Court', status: 'playing' });
+
+      state = finishMatch(state);
+      expect(state.matchHistory[0].courtName).toBe('Center Court');
+      expect(state.courts[0].name).toBe('Center Court');
+
+      state = cancelMatches(startMatch(state));
+      expect(state.courts[0].name).toBe('Center Court');
+      // "2" would clash with Court 2.
+      const clash = tournamentReducer(state, { type: 'RENAME_COURT', courtId: 1, name: '2' });
+      expect(clash.courts[0].name).toBe('Center Court');
+    });
   });
 
   it('never calls up a removed player', () => {

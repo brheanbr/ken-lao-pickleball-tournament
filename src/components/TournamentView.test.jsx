@@ -475,5 +475,48 @@ describe('TournamentView', () => {
       expect(within(others).getAllByRole('listitem').map((li) => li.textContent.slice(0, 2))).toEqual(['11', '12', '13']);
     });
   });
+
+  it('asks for a court’s number or name before adding it, and renames courts', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    for (const name of ['P1', 'P2', 'P3', 'P4']) await addPlayer(user, name);
+    await user.click(screen.getByRole('button', { name: 'Start Match' }));
+
+    await user.click(screen.getByRole('button', { name: '+ Add Court' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a court' });
+    const field = within(dialog).getByLabelText('Court number or name');
+    expect(field.value).toBe('3');
+    await user.clear(field);
+    await user.type(field, 'Center Court');
+    await user.click(within(dialog).getByRole('button', { name: 'Add court' }));
+    expect(screen.getByRole('heading', { name: 'Center Court' })).toBeTruthy();
+
+    // Renaming the court in play doesn't stop its match.
+    await user.click(screen.getByRole('button', { name: 'Rename Court 1' }));
+    const rename = screen.getByRole('dialog', { name: 'Rename Court 1' });
+    await user.clear(within(rename).getByLabelText('Court number or name'));
+    await user.type(within(rename).getByLabelText('Court number or name'), '7');
+    await user.click(within(rename).getByRole('button', { name: 'Save' }));
+    const court = screen.getByRole('heading', { name: 'Court 7' }).closest('.court');
+    expect(within(court).getByRole('button', { name: 'Record Result' })).toBeTruthy();
+
+    // Match History keeps the name the court had.
+    await user.type(within(court).getByLabelText('Score for P1 & P2'), '11');
+    await user.type(within(court).getByLabelText('Score for P3 & P4'), '5');
+    await user.click(within(court).getByRole('button', { name: 'Record Result' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+    expect(screen.getByText(/Match 1 · Court 7 ·/)).toBeTruthy();
+  });
+
+  it('turns away a court name that is already used', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    await user.click(screen.getByRole('button', { name: '+ Add Court' }));
+    const field = screen.getByLabelText('Court number or name');
+    await user.clear(field);
+    await user.type(field, '2');
+    await user.click(screen.getByRole('button', { name: 'Add court' }));
+    expect(screen.getByText('There’s already a Court 2.'.replace('’', "'"))).toBeTruthy();
+  });
 });
 

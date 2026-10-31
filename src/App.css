@@ -5019,3 +5019,28 @@ button.new-event-fab {
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 5px var(--accent-soft);
   }
 }
+
+/* Rename a court: a small pencil beside its name. */
+button.icon-button.court-rename {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+button.icon-button.court-rename:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+@media (pointer: coarse) {
+  button.icon-button.court-rename {
+    width: 36px;
+    height: 36px;
+  }
+}

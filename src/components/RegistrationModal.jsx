@@ -25,7 +25,7 @@ const LOOKUP_DELAY_MS = 250;
  * long as they haven't played yet and aren't on court; the server enforces the
  * same rule. Admins can delete anyone, even on court; for them this is just
  * the list of registrations (they add people with Add Player instead).
- * `onCourtIds` maps players on court to their court's number.
+ * `onCourtIds` maps players on court to their court's name ("Court 2").
  */
 export default function RegistrationModal({
   event,
@@ -186,7 +186,7 @@ export default function RegistrationModal({
                     Delete {player.name}?
                     {courtOf(player) !== undefined && (
                       <span className="confirm-warning">
-                        They&apos;re on Court {courtOf(player)}: that match is called off and the
+                        They&apos;re on {courtOf(player)}: that match is called off and the
                         other players go back to the front of Up Next.
                       </span>
                     )}

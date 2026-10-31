@@ -39,7 +39,7 @@ export function cancelMatches(state) {
   return {
     ...state,
     queue: [...onCourt, ...state.queue],
-    courts: state.courts.map((c) => openCourt(c.id)),
+    courts: state.courts.map((c) => clearCourt(c)),
   };
 }
 
@@ -70,8 +70,42 @@ const endTeamOf = (state, playerId) => teamsOf(state).filter((t) => !t.includes(
 // A court is open (no players), pending (next matchup called, waiting for
 // players to walk on) or playing (match in progress, accepting a result).
 // matchedBy records which matchmaking rule (or the organizer) chose the players.
-function openCourt(id) {
-  return { id, playerIds: null, status: null, startedAt: null, matchedBy: null };
+function openCourt(id, name) {
+  const court = { id, playerIds: null, status: null, startedAt: null, matchedBy: null };
+  return name ? { ...court, name } : court;
+}
+
+/** Empties a court, keeping its name. */
+const clearCourt = (court) => openCourt(court.id, court.name);
+
+export const MAX_COURT_NAME = 24;
+
+/**
+ * How a court is shown: a number as "Court 7", any other name as given
+ * ("Center Court"), and courts without a name by their id.
+ */
+export function courtLabel(court) {
+  const name = court?.name?.trim();
+  if (!name) return `Court ${court?.id}`;
+  return /^\d+$/.test(name) ? `Court ${name}` : name;
+}
+
+/**
+ * Checks a court's name: present, short enough, and not already used by
+ * another court here (`exceptId` is the court being renamed). Returns the
+ * tidied name, or an error.
+ */
+export function validCourtName(courts, name, exceptId = null) {
+  const tidy = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (!tidy) return { error: 'Give the court a number or name.' };
+  if (tidy.length > MAX_COURT_NAME) {
+    return { error: `Keep the court's name under ${MAX_COURT_NAME} characters.` };
+  }
+  const label = courtLabel({ name: tidy }).toLowerCase();
+  if (courts.some((c) => c.id !== exceptId && courtLabel(c).toLowerCase() === label)) {
+    return { error: `There's already a ${courtLabel({ name: tidy })}.` };
+  }
+  return { name: tidy };
 }
 
 export const isPending = (court) => court.playerIds !== null && court.status === 'pending';
@@ -220,8 +254,21 @@ function applyAction(state, action) {
       return changeMatchup(state, action.courtId, action.playerIds);
 
     case 'ADD_COURT': {
+      // Without a name the court is known by its number, as before.
       const nextId = Math.max(0, ...state.courts.map((c) => c.id)) + 1;
-      return { ...state, courts: [...state.courts, openCourt(nextId)] };
+      if (action.name === undefined) return { ...state, courts: [...state.courts, openCourt(nextId)] };
+      const valid = validCourtName(state.courts, action.name);
+      if (valid.error) return state;
+      return { ...state, courts: [...state.courts, openCourt(nextId, valid.name)] };
+    }
+
+    case 'RENAME_COURT': {
+      const valid = validCourtName(state.courts, action.name, action.courtId);
+      if (valid.error || !state.courts.some((c) => c.id === action.courtId)) return state;
+      return {
+        ...state,
+        courts: state.courts.map((c) => (c.id === action.courtId ? { ...c, name: valid.name } : c)),
+      };
     }
 
     case 'REMOVE_COURT':
@@ -253,6 +300,8 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
   const match = {
     id: state.matchHistory.length + 1,
     courtId,
+    // The court's name then, so history reads right after a rename or removal.
+    courtName: courtLabel(court),
     teams: [teamNames(teamA), teamNames(teamB)],
     // Ids in team order, so matchmaking can count who has met whom.
     playerIds: court.playerIds,
@@ -270,7 +319,7 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
     ...state,
     players,
     queue: [...state.queue, ...court.playerIds],
-    courts: state.courts.map((c) => (c.id === courtId ? openCourt(c.id) : c)),
+    courts: state.courts.map((c) => (c.id === courtId ? clearCourt(c) : c)),
     matchHistory: [...state.matchHistory, match],
   };
 }
@@ -374,7 +423,7 @@ function unregisterPlayer(state, playerId) {
   return {
     ...state,
     players,
-    courts: court ? state.courts.map((c) => (c === court ? openCourt(c.id) : c)) : state.courts,
+    courts: court ? state.courts.map((c) => (c === court ? clearCourt(c) : c)) : state.courts,
     queue: [...others, ...state.queue.filter((id) => id !== playerId)],
     onHold: heldIds(state).filter((id) => id !== playerId),
     teams: endTeamOf(state, playerId),

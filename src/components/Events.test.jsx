@@ -297,7 +297,7 @@ describe('RegistrationModal', () => {
     const user = userEvent.setup();
     const { onUnregister } = renderModal(stateWith(['Gwen', 'Frank']), {
       isOrganizer: true,
-      onCourtIds: new Map([['1', 2]]),
+      onCourtIds: new Map([['1', 'Court 2']]),
     });
     const list = screen.getByRole('heading', { name: /Registered/ }).parentElement;
     await user.click(within(list).getByRole('button', { name: "Delete Gwen's registration" }));

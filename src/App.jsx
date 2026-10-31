@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveTournament } from './state/useLiveTournament';
-import { isPlaying } from './state/tournamentReducer';
+import { courtLabel, isPlaying } from './state/tournamentReducer';
 import TournamentView from './components/TournamentView';
 import Header from './components/Header';
 import EventBar from './components/EventBar';
@@ -212,7 +212,7 @@ export default function App() {
     <RegistrationModal
       event={currentEvent}
       players={players}
-      onCourtIds={new Map(state.courts.flatMap((c) => (c.playerIds ?? []).map((id) => [id, c.id])))}
+      onCourtIds={new Map(state.courts.flatMap((c) => (c.playerIds ?? []).map((id) => [id, courtLabel(c)])))}
       myRegistration={live.myRegistration}
       isOrganizer={isOrganizer}
       notice={notice}
