@@ -171,17 +171,13 @@ function Stat({ label, value }) {
   );
 }
 
-/** Deleting can't be undone, so the admin types the event's name to confirm. */
+/** Deleting can't be undone, so the admin confirms first. */
 function DeleteEvent({ event, onConfirm, onCancel }) {
-  const [typed, setTyped] = useState('');
-  const matches = typed.trim() === event.name.trim();
-
   return (
     <ConfirmDialog
       title={`Delete “${event.name}”?`}
-      confirmLabel="Delete event"
-      confirmDisabled={!matches}
-      focusConfirm={false}
+      confirmLabel="Yes, delete"
+      cancelLabel="No"
       danger
       onConfirm={onConfirm}
       onCancel={onCancel}
@@ -191,24 +187,6 @@ function DeleteEvent({ event, onConfirm, onCancel }) {
         can&apos;t be undone.
         {event.status === 'live' && ' It’s live right now: anyone watching is sent back to the events list.'}
       </p>
-      <form
-        className="event-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (matches) onConfirm();
-        }}
-      >
-        <label>
-          Type the event&apos;s name to confirm
-          <input
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder={event.name}
-            autoComplete="off"
-            autoFocus
-          />
-        </label>
-      </form>
     </ConfirmDialog>
   );
 }

@@ -49,6 +49,28 @@ export const newEventStateWithCourts = (count) => ({
   courts: Array.from({ length: count }, (_, i) => openCourt(i + 1)),
 });
 
+/**
+ * Whether a player takes part in the event: not removed, and not on the
+ * waitlist. Only they count towards capacity and can be matched.
+ */
+export const isTakingPart = (player) => !player.removed && !player.waitlisted;
+
+/**
+ * Players on the waitlist, in the order they signed up (earliest first, the
+ * organizer's priority). Players from before sign-up times were kept stay in
+ * the order they were added.
+ */
+export function waitlistOf(state) {
+  const list = Object.values(state.players).filter((p) => p.waitlisted && !p.removed);
+  return list
+    .map((player, index) => ({ player, index }))
+    .sort(
+      (a, b) =>
+        (a.player.registeredAt ?? '').localeCompare(b.player.registeredAt ?? '') || a.index - b.index
+    )
+    .map(({ player }) => player);
+}
+
 // Events saved before the hold list or Team-ups existed don't have them.
 const heldIds = (state) => state.onHold ?? [];
 const teamsOf = (state) => state.teams ?? [];
@@ -161,9 +183,16 @@ function applyAction(state, action) {
       return {
         ...state,
         players: { ...state.players, [player.id]: player },
-        queue: [...state.queue, player.id],
+        // Someone on the waitlist waits off the queue until they're moved in.
+        queue: player.waitlisted ? state.queue : [...state.queue, player.id],
       };
     }
+
+    case 'MOVE_TO_WAITLIST':
+      return moveToWaitlist(state, action.playerId);
+
+    case 'PROMOTE_PLAYER':
+      return promotePlayer(state, action.playerId);
 
     case 'REMOVE_PLAYER': {
       // Only waiting players can be removed; players on court finish first.
@@ -369,7 +398,46 @@ function bringBack(state, returning, details) {
   return {
     ...state,
     players: { ...state.players, [returning.id]: player },
-    queue: [...state.queue, returning.id],
+    // Coming back to a full event puts them on the waitlist.
+    queue: player.waitlisted ? state.queue : [...state.queue, returning.id],
+  };
+}
+
+/**
+ * Moves a waiting player (in Up Next or on hold, not on court) to the
+ * waitlist: they keep their record but stop counting towards capacity and
+ * aren't matched. A Team-up they were in ends.
+ */
+function moveToWaitlist(state, playerId) {
+  const player = state.players[playerId];
+  const waiting = state.queue.includes(playerId) || heldIds(state).includes(playerId);
+  if (!player || !waiting || player.waitlisted) return state;
+  return {
+    ...state,
+    players: { ...state.players, [playerId]: { ...player, waitlisted: true } },
+    queue: state.queue.filter((id) => id !== playerId),
+    onHold: heldIds(state).filter((id) => id !== playerId),
+    teams: endTeamOf(state, playerId),
+  };
+}
+
+/**
+ * Moves someone off the waitlist into the event (the server checks there's a
+ * free spot). Like a latecomer, they join the end of Up Next level with the
+ * players waiting, with no catch-up games.
+ */
+function promotePlayer(state, playerId) {
+  const player = state.players[playerId];
+  if (!player?.waitlisted || player.removed) return state;
+  const level = Math.max(arrivalTurns(state), turnsTaken(player));
+  const { waitlisted: _was, ...rest } = player;
+  return {
+    ...state,
+    players: {
+      ...state.players,
+      [playerId]: { ...rest, gamesOffset: (player.gamesOffset ?? 0) + level - turnsTaken(player) },
+    },
+    queue: [...state.queue, playerId],
   };
 }
 
@@ -380,7 +448,7 @@ function arrivalTurns(state) {
   const field =
     waiting.length > 0
       ? waiting
-      : Object.values(state.players).filter((p) => !p.removed && !held.includes(p.id));
+      : Object.values(state.players).filter((p) => isTakingPart(p) && !held.includes(p.id));
   return field.length > 0 ? Math.min(...field.map(turnsTaken)) : 0;
 }
 

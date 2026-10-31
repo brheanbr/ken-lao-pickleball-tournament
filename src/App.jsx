@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveTournament } from './state/useLiveTournament';
-import { courtLabel, isPlaying } from './state/tournamentReducer';
+import { courtLabel, isPlaying, isTakingPart, waitlistOf } from './state/tournamentReducer';
 import TournamentView from './components/TournamentView';
 import Header from './components/Header';
 import EventBar from './components/EventBar';
@@ -69,7 +69,7 @@ const ADMIN_PAGE_TEXT = {
   },
 };
 
-const activePlayers = (state) => Object.values(state.players).filter((p) => !p.removed);
+const activePlayers = (state) => Object.values(state.players).filter(isTakingPart);
 
 // Visitors can sign up while an event is open for registration or live.
 const takesRegistrations = (event) => event?.status === 'open' || event?.status === 'live';
@@ -221,6 +221,11 @@ export default function App() {
       onLookup={live.lookupNickname}
       onRegister={live.register}
       onUnregister={live.unregister}
+      waitlist={waitlistOf(state)}
+      onMoveToWaitlist={
+        isOrganizer ? (playerId) => live.dispatch({ type: 'MOVE_TO_WAITLIST', playerId }) : null
+      }
+      onPromote={isOrganizer ? (playerId) => live.dispatch({ type: 'PROMOTE_PLAYER', playerId }) : null}
       onClose={() => {
         setRegisterOpen(false);
         setRegisterFor(null);
@@ -317,6 +322,7 @@ export default function App() {
         <EventDetails
           event={currentEvent}
           players={players}
+          waitlist={waitlistOf(state)}
           nav={nav}
           notice={noticeBar}
           myRegistration={live.myRegistration}

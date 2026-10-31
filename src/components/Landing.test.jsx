@@ -126,7 +126,7 @@ describe('Landing', () => {
     ]);
     expect(cards[0].textContent).toContain('1/8 signed up');
     expect(cards[0].textContent).toContain('7 spots left');
-    expect(within(cards[1]).getByRole('button', { name: 'Registrations for Later night' })).toBeTruthy();
+    expect(within(cards[1]).getByRole('button', { name: 'Join the waitlist for Later night' })).toBeTruthy();
 
     await user.click(within(cards[0]).getByRole('button', { name: 'Register for Soon night' }));
     expect(onRegister).toHaveBeenCalledWith('soon');

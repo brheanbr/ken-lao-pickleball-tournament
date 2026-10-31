@@ -239,10 +239,50 @@ describe('RegistrationModal', () => {
     expect(screen.getByRole('button', { name: 'Register' }).disabled).toBe(true);
   });
 
-  it('closes registration when the event is full', () => {
-    renderModal(stateWith(['A', 'B', 'C', 'D']));
+  it('tells visitors a full event puts them on the waitlist, and lets them join it', async () => {
+    const user = userEvent.setup();
+    const waitlist = [{ id: 'w1', name: 'Wes', memberType: 'guest', registered: true, waitlisted: true, registeredAt: '2026-10-31T11:02:00Z', wins: 0, losses: 0 }];
+    const { onRegister } = renderModal(stateWith(['A', 'B', 'C', 'D']), { waitlist });
     expect(screen.getByText('Event is full (4/4).')).toBeTruthy();
-    expect(screen.getByLabelText('Nickname').disabled).toBe(true);
+    expect(screen.getByText(/This event is full\./).parentElement.textContent).toContain('waitlist (#2)');
+    expect(screen.getByLabelText('Nickname').disabled).toBe(false);
+
+    await user.type(screen.getByLabelText('Nickname'), 'Frank');
+    await user.click(screen.getByRole('button', { name: 'Join waitlist' }));
+    expect(onRegister).toHaveBeenCalledWith('Frank');
+
+    const list = screen.getByRole('heading', { name: 'Waitlist (1)' }).parentElement;
+    expect(list.textContent).toMatch(/#1\s*Wes\s*Guest/);
+  });
+
+  it('shows a visitor their place on the waitlist', () => {
+    const waitlist = [
+      { id: 'w1', name: 'Wes', registered: true, waitlisted: true, wins: 0, losses: 0 },
+      { id: 'w2', name: 'Vi', registered: true, waitlisted: true, wins: 0, losses: 0 },
+    ];
+    renderModal(stateWith(['A', 'B', 'C', 'D']), { waitlist, myRegistration: { playerId: 'w2', name: 'Vi' } });
+    expect(screen.getByText(/You.re on the waitlist \(#2\)/)).toBeTruthy();
+  });
+
+  it('lets admins move people between the event and the waitlist, needing a free spot', async () => {
+    const user = userEvent.setup();
+    const onMoveToWaitlist = vi.fn();
+    const onPromote = vi.fn();
+    const waitlist = [{ id: 'w1', name: 'Wes', registered: true, waitlisted: true, wins: 0, losses: 0 }];
+    const props = { isOrganizer: true, onCourtIds: new Map([['1', 'Court 1']]), waitlist, onMoveToWaitlist, onPromote };
+
+    // Full: moving in is disabled; A is on a court, so can't be moved out.
+    renderModal(stateWith(['A', 'B', 'C', 'D']), props);
+    expect(screen.getByRole('button', { name: 'Register Wes' }).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Move A to the waitlist' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Move B to the waitlist' }));
+    expect(onMoveToWaitlist).toHaveBeenCalledWith('2');
+    cleanup();
+
+    // With a free spot, moving in works.
+    renderModal(stateWith(['A', 'B', 'C']), props);
+    await user.click(screen.getByRole('button', { name: 'Register Wes' }));
+    expect(onPromote).toHaveBeenCalledWith('w1');
   });
 
   it('deletes your own registration after confirming, and only yours', async () => {

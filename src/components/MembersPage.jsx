@@ -118,17 +118,13 @@ export default function MembersPage({ members, onAdd, onUpdate, onDelete = () =>
   );
 }
 
-/** Deleting can't be undone, so the admin types the guest's nickname to confirm. */
+/** Deleting can't be undone, so the admin confirms first. */
 function DeleteGuest({ guest, onConfirm, onCancel }) {
-  const [typed, setTyped] = useState('');
-  const matches = typed.trim().toLowerCase() === guest.name.toLowerCase();
-
   return (
     <ConfirmDialog
       title={`Delete ${guest.name}?`}
-      confirmLabel="Delete guest"
-      confirmDisabled={!matches}
-      focusConfirm={false}
+      confirmLabel="Yes, delete"
+      cancelLabel="No"
       danger
       onConfirm={onConfirm}
       onCancel={onCancel}
@@ -140,24 +136,6 @@ function DeleteGuest({ guest, onConfirm, onCancel }) {
         Their results in past events stay, but are no longer linked to anyone. If they register
         again, they join as a new guest.
       </p>
-      <form
-        className="event-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (matches) onConfirm();
-        }}
-      >
-        <label>
-          Type their nickname to confirm
-          <input
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder={guest.name}
-            autoComplete="off"
-            autoFocus
-          />
-        </label>
-      </form>
     </ConfirmDialog>
   );
 }

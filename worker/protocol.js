@@ -10,6 +10,7 @@ import {
   registeredSkill,
   canUnregister,
   activePlayers,
+  waitlistCount,
   backToRegistration,
   canView,
   closeRegistration,
@@ -147,13 +148,20 @@ function countEventStats(result) {
   const event = findEvent(result.events, result.eventId);
   if (!event) return result;
   const signups = activePlayers(result.state).length;
+  const waitlisted = waitlistCount(result.state);
   const courts = result.state.courts.length;
   const results = event.status === 'ended' ? { results: summarize(result.state) } : {};
-  const unchanged = event.signups === signups && event.courts === courts && !results.results;
+  const unchanged =
+    event.signups === signups &&
+    (event.waitlisted ?? 0) === waitlisted &&
+    event.courts === courts &&
+    !results.results;
   if (unchanged) return result;
   return {
     ...result,
-    events: result.events.map((e) => (e.id === event.id ? { ...e, signups, courts, ...results } : e)),
+    events: result.events.map((e) =>
+      e.id === event.id ? { ...e, signups, waitlisted, courts, ...results } : e
+    ),
     broadcastEvents: true,
   };
 }
@@ -214,6 +222,9 @@ const HANDLERS = {
     if (typeof msg.action?.type !== 'string') return reply(result, error('Missing action.'));
     if (isEditing(event) && !EDIT_ACTIONS.includes(msg.action.type)) {
       return reply(result, error('This event has ended: only results and levels can be corrected.'));
+    }
+    if (msg.action.type === 'PROMOTE_PLAYER' && isFull(result.state, event.capacity)) {
+      return reply(result, error(`${fullMessage(result.state, event.capacity)} Free a spot first.`));
     }
     if (msg.action.type === 'ADD_PLAYER' && isFull(result.state, event.capacity)) {
       return reply(result, error(fullMessage(result.state, event.capacity)));
@@ -364,7 +375,10 @@ function changeMembers(result, change) {
  * Players are linked to their person (memberId) for overall rankings.
  */
 function joinEvent(result, msg, { seed, weights, newId, newToken, now }, event, { registered }) {
-  if (isFull(result.state, event.capacity)) {
+  // A visitor signing up for a full event joins the waitlist; admins adding
+  // players are told it's full and decide.
+  const full = isFull(result.state, event.capacity);
+  if (full && !registered) {
     return reply(result, error(fullMessage(result.state, event.capacity)));
   }
   const nickname = validateNickname(result.state, msg.nickname);
@@ -395,6 +409,9 @@ function joinEvent(result, msg, { seed, weights, newId, newToken, now }, event, 
     registered,
     memberId: person.id,
     memberType: person.type,
+    // Sign-up order sets the waitlist's priority.
+    registeredAt: new Date(now).toISOString(),
+    ...(full ? { waitlisted: true } : {}),
   };
   // Someone removed earlier comes back as the same player, record and all.
   const playerId = returningPlayer(result.state, player)?.id ?? newId;
@@ -406,9 +423,18 @@ function joinEvent(result, msg, { seed, weights, newId, newToken, now }, event, 
   if (!registered) return next;
   // The private key that lets this device delete its own registration.
   const claim = newToken ?? newId;
+  const waitlist = full ? { waitlisted: true, waitlistPosition: waitlistCount(next.state) } : {};
   return reply(
     { ...next, claims: { ...result.claims, [`${msg.eventId}:${playerId}`]: claim } },
-    { type: 'registered', eventId: msg.eventId, playerId, name: player.name, memberType: person.type, claim }
+    {
+      type: 'registered',
+      eventId: msg.eventId,
+      playerId,
+      name: player.name,
+      memberType: person.type,
+      claim,
+      ...waitlist,
+    }
   );
 }
 

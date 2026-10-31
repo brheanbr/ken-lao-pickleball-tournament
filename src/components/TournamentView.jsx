@@ -1,4 +1,4 @@
-import { isPlaying } from '../state/tournamentReducer';
+import { isPlaying, isTakingPart } from '../state/tournamentReducer';
 import { buildPartners } from '../utils/matchmaking';
 import Header from './Header';
 import AddPlayerForm from './AddPlayerForm';
@@ -31,9 +31,12 @@ export default function TournamentView({
   eventBar = null,
   banner = null,
 }) {
-  // Removed players stay on the leaderboard but no longer count as taking part.
+  // Removed players stay on the leaderboard but no longer count as taking
+  // part; neither do players on the waitlist.
   const allPlayers = Object.values(state.players);
-  const activePlayers = allPlayers.filter((p) => !p.removed);
+  const activePlayers = allPlayers.filter(isTakingPart);
+  // The waitlist only shows on the leaderboard for anyone who has played.
+  const rankedPlayers = allPlayers.filter((p) => !p.waitlisted || p.wins + p.losses > 0);
   const queuedPlayers = state.queue.map((id) => state.players[id]);
   // Events saved before the hold list existed don't have one.
   const heldPlayers = (state.onHold ?? []).map((id) => state.players[id]);
@@ -93,7 +96,7 @@ export default function TournamentView({
             }
             full={full}
             members={members}
-            taken={activePlayers.map((p) => p.name)}
+            taken={allPlayers.filter((p) => !p.removed).map((p) => p.name)}
           />
         </section>
       )}
@@ -200,7 +203,7 @@ export default function TournamentView({
           {!ended && (
             <section className="panel">
               <h2>Leaderboard</h2>
-              <Leaderboard players={allPlayers} heldIds={state.onHold ?? []} />
+              <Leaderboard players={rankedPlayers} heldIds={state.onHold ?? []} />
             </section>
           )}
 

@@ -5061,3 +5061,61 @@ button.ghost.person-delete:hover:not(:disabled) {
     flex-wrap: wrap;
   }
 }
+
+/* ---------- Waitlist ---------- */
+.waitlist-banner {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--intermediate-soft);
+  border: 1px solid color-mix(in srgb, var(--intermediate) 40%, transparent);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.waitlist-banner strong {
+  color: var(--intermediate);
+}
+
+.registrations-waitlist h3 {
+  color: var(--intermediate);
+}
+
+.waitlist-place {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--intermediate);
+  background: var(--intermediate-soft);
+  font-size: 0.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.waitlist-time {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.registrations .row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.registrations button.text-button.promote {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.registrations button.text-button.to-waitlist {
+  color: var(--intermediate);
+}
+
+.waitlist-list {
+  list-style: none;
+}

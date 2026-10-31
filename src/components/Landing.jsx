@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatEventDate } from '../utils/eventDate';
 import { formatFee } from '../utils/eventInfo';
+import { isTakingPart } from '../state/tournamentReducer';
 import { initials } from '../utils/initials';
 import EventForm from './EventForm';
 import OrganizerLogin from './OrganizerLogin';
@@ -190,7 +191,7 @@ export default function Landing({
 
 function LiveCard({ event, state, onOpen, onRegister }) {
   const players = state
-    ? Object.values(state.players).filter((p) => !p.removed).length
+    ? Object.values(state.players).filter(isTakingPart).length
     : (event.signups ?? null);
   const full = players != null && players >= event.capacity;
   const fill = players == null ? 0 : Math.min(100, (players / event.capacity) * 100);
@@ -214,7 +215,11 @@ function LiveCard({ event, state, onOpen, onRegister }) {
               <span>
                 {players}/{event.capacity} players
               </span>
-              <span>{full ? 'Full' : `${event.capacity - players} spots left`}</span>
+              <span>
+                {full
+                  ? `Full${event.waitlisted ? ` · ${event.waitlisted} on waitlist` : ''}`
+                  : `${event.capacity - players} spots left`}
+              </span>
             </div>
             <div
               className="capacity-bar"
@@ -233,7 +238,7 @@ function LiveCard({ event, state, onOpen, onRegister }) {
         <button onClick={() => onOpen(event.id)}>Watch live →</button>
         {onRegister && (
           <button className="ghost" onClick={() => onRegister(event.id)}>
-            {full ? 'Registrations' : 'Register'}
+            {full ? 'Join waitlist' : 'Register'}
           </button>
         )}
       </div>
@@ -435,7 +440,11 @@ function UpcomingCard({ event, onOpen, onRegister }) {
           <span>
             {signups}/{event.capacity} signed up
           </span>
-          <span>{full ? 'Full' : `${left} ${left === 1 ? 'spot' : 'spots'} left`}</span>
+          <span>
+            {full
+              ? `Full${event.waitlisted ? ` · ${event.waitlisted} on waitlist` : ''}`
+              : `${left} ${left === 1 ? 'spot' : 'spots'} left`}
+          </span>
         </div>
         <div
           className="capacity-bar capacity-bar-open"
@@ -454,9 +463,9 @@ function UpcomingCard({ event, onOpen, onRegister }) {
           <button
             className={full ? 'ghost' : undefined}
             onClick={() => onRegister(event.id)}
-            aria-label={`${full ? 'Registrations for' : 'Register for'} ${event.name}`}
+            aria-label={`${full ? 'Join the waitlist for' : 'Register for'} ${event.name}`}
           >
-            {full ? 'Registrations' : 'Register'}
+            {full ? 'Join waitlist' : 'Register'}
           </button>
         )}
         <button className="ghost" onClick={() => onOpen(event.id)} aria-label={`Details for ${event.name}`}>

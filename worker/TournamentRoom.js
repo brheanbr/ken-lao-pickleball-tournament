@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
-import { activePlayers, migrateLegacy, summarize, visibleEvents } from './events.js';
+import { activePlayers, migrateLegacy, summarize, visibleEvents, waitlistCount } from './events.js';
 import { syncPlayerTypes } from './members.js';
 import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
 
@@ -46,6 +46,7 @@ export class TournamentRoom extends DurableObject {
       const state = await this.ctx.storage.get(`event:${event.id}`);
       counts.set(event.id, {
         signups: state ? activePlayers(state).length : 0,
+        waitlisted: state ? waitlistCount(state) : 0,
         courts: state?.courts?.length ?? 0,
       });
     }

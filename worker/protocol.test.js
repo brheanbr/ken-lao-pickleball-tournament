@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { initialState, newEventState } from '../src/state/tournamentReducer.js';
+import { initialState, newEventState, waitlistOf } from '../src/state/tournamentReducer.js';
 import {
   handleMessage,
   LOCKOUT_MS,
@@ -286,10 +286,13 @@ describe('registration', () => {
     expect(send({ type: 'register', eventId: 'e', nickname: 'p1' }, { events, state }).replies[0].message).toMatch(
       /already registered/
     );
+    // A full event puts visitors on the waitlist instead (see the waitlist tests).
     const full = stateWith(6);
-    expect(send({ type: 'register', eventId: 'e', nickname: 'Gwen' }, { events, state: full }).replies[0].message).toBe(
-      'Event is full (6/6).'
+    const waitlisted = send(
+      { type: 'register', eventId: 'e', nickname: 'Gwen', details: { gender: 'Female', skill: 'Beginner' } },
+      { events, state: full }
     );
+    expect(waitlisted.state.players['new-id'].waitlisted).toBe(true);
     for (const status of ['draft', 'ended']) {
       const result = send(
         { type: 'register', eventId: 'e', nickname: 'Gwen' },
@@ -624,6 +627,55 @@ describe('Super Settings', () => {
       { session: ADMIN, events: ended.events, state: ended.state }
     );
     expect(refused.replies[0].message).toMatch(/ended/);
+  });
+});
+
+describe('waitlist', () => {
+  const details = { gender: 'Other', skill: 'Beginner' };
+  const events = [event('e', 'live')]; // capacity 6
+
+  it('puts visitors on the waitlist once the event is full, in sign-up order', () => {
+    let { state } = { state: stateWith(6) };
+    const first = send(
+      { type: 'register', eventId: 'e', nickname: 'Gwen', details },
+      { events, state, newId: 'w1', now: 1000 }
+    );
+    expect(first.state.players.w1).toMatchObject({ waitlisted: true, registeredAt: new Date(1000).toISOString() });
+    expect(first.state.queue).not.toContain('w1');
+    expect(first.replies).toContainEqual(expect.objectContaining({ type: 'registered', waitlisted: true, waitlistPosition: 1 }));
+    expect(first.events[0]).toMatchObject({ signups: 6, waitlisted: 1 });
+
+    const second = send(
+      { type: 'register', eventId: 'e', nickname: 'Hal', details },
+      { events: first.events, state: first.state, newId: 'w2', now: 2000 }
+    );
+    expect(second.replies).toContainEqual(expect.objectContaining({ waitlistPosition: 2 }));
+    expect(waitlistOf(second.state).map((p) => p.id)).toEqual(['w1', 'w2']);
+
+    // Nicknames stay unique across the waitlist too.
+    expect(send({ type: 'register', eventId: 'e', nickname: 'gwen', details }, { events, state: second.state }).replies[0].message).toMatch(/already registered/);
+  });
+
+  it("still tells an admin's Add Player that the event is full", () => {
+    const result = send({ type: 'addPlayer', eventId: 'e', nickname: 'Zed', details }, { session: ADMIN, events, state: stateWith(6) });
+    expect(result.replies[0].message).toBe('Event is full (6/6).');
+  });
+
+  it('lets admins move people between the event and the waitlist, needing a free spot to move in', () => {
+    const joined = send({ type: 'register', eventId: 'e', nickname: 'Gwen', details }, { events, state: stateWith(6), newId: 'w1' });
+    const act = (state, action, session = ADMIN) => send({ type: 'action', eventId: 'e', action }, { session, events, state });
+
+    const blocked = act(joined.state, { type: 'PROMOTE_PLAYER', playerId: 'w1' });
+    expect(blocked.replies[0].message).toBe('Event is full (6/6). Free a spot first.');
+    expect(act(joined.state, { type: 'PROMOTE_PLAYER', playerId: 'w1' }, VIEWER).replies[0].message).toMatch(/Only the admin/);
+
+    // Player 5 waits in Up Next (1–4 are on court): move them out, then Gwen in.
+    const moved = act(joined.state, { type: 'MOVE_TO_WAITLIST', playerId: '5' });
+    expect(moved.state.players['5'].waitlisted).toBe(true);
+    expect(moved.events[0]).toMatchObject({ signups: 5, waitlisted: 2 });
+    const promoted = act(moved.state, { type: 'PROMOTE_PLAYER', playerId: 'w1' });
+    expect(promoted.state.players.w1.waitlisted).toBeUndefined();
+    expect(promoted.state.queue).toContain('w1');
   });
 });
 

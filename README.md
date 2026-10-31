@@ -77,6 +77,14 @@ courts, leaderboard and match history.
   calls off that court's match with no result: the other players go back to the front
   of Up Next and the court calls up a new matchup (the confirmation says so). Unlike
   **Remove**, which keeps a player's record with an Out badge, deleting leaves no trace.
+- **Waitlist:** once an event is full, visitors can still sign up: they're told first that
+  they'll join the **waitlist** (with their place, e.g. #3), and the button reads **Join
+  waitlist**. Waitlisted players don't count towards capacity and aren't matched. Everyone
+  sees the waitlist in sign-up order (earliest first, with times) under the registrations
+  and on the event's details page. In **Registrations**, organizers move a waiting player
+  to the waitlist (**Waitlist**) or someone from the waitlist into the event (**Register**;
+  needs a free spot: delete or move someone out, or raise capacity, first). Nobody is moved
+  in automatically. Cards show "Full · 3 on waitlist".
 - **Capacity:** once an event is full, registration and Add Player close. Removed players
   free a spot; players on hold still count.
 - **End:** **End event** moves it to **Past events** on the landing page, where everyone can
@@ -116,7 +124,7 @@ the pinned bar on an event's screen. It opens a drawer (a bottom sheet on phones
 - **Super Settings** (`#/super-settings`): every event in one list (search, and filter by
   Live, Open, Drafts or Past). Open an event to see its numbers and match history and
   correct any result with ✎, even on a past event (its podium updates). **Delete event**
-  is only here: type the event's name to confirm; it removes the event, its players,
+  is only here, after a yes / no confirmation; it removes the event, its players,
   results and match history for good.
 - **Settings** (`#/settings`): empty for now.
 - **Log out**, which returns to the visitors' landing page.
@@ -135,8 +143,7 @@ with), a gender (Male, Female or Other) and a skill level.
   lists.
 - The switch marks someone **active** or **inactive**. Inactive people are kept, with their
   details, under the **Inactive** filter and can be switched back at any time.
-- **Delete** (guests only) removes a guest for good, after typing their nickname to
-  confirm. Their results in events stay but are no longer linked to anyone; if they
+- **Delete** (guests only) removes a guest for good, after a yes / no confirmation. Their results in events stay but are no longer linked to anyone; if they
   register again they join as a new guest. Members can't be deleted: mark them inactive.
 - Search filters both lists by nickname.
 

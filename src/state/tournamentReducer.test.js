@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   cancelMatches,
   courtLabel,
+  isTakingPart,
   tournamentReducer,
+  waitlistOf,
   initialState,
   newEventState,
   validCourtName,
@@ -349,6 +351,42 @@ describe('tournamentReducer', () => {
       // "2" would clash with Court 2.
       const clash = tournamentReducer(state, { type: 'RENAME_COURT', courtId: 1, name: '2' });
       expect(clash.courts[0].name).toBe('Center Court');
+    });
+  });
+
+  describe('waitlist', () => {
+    const waitlisted = (id, registeredAt) => ({
+      type: 'ADD_PLAYER',
+      player: { id, name: `W${id}`, skill: 'Beginner', waitlisted: true, registeredAt },
+    });
+
+    it('keeps waitlisted players off the queue and out of the count, in sign-up order', () => {
+      let state = addPlayers(initialState, 5);
+      state = tournamentReducer(state, waitlisted('b', '2026-10-31T10:05:00Z'));
+      state = tournamentReducer(state, waitlisted('a', '2026-10-31T10:01:00Z'));
+      expect(state.queue).not.toContain('a');
+      expect(Object.values(state.players).filter(isTakingPart)).toHaveLength(5);
+      expect(waitlistOf(state).map((p) => p.id)).toEqual(['a', 'b']);
+    });
+
+    it('moves a waiting player to the waitlist (not one on court), ending a Team-up', () => {
+      // 1–4 on court; 5 waits.
+      let state = addPlayers(initialState, 5);
+      expect(tournamentReducer(state, { type: 'MOVE_TO_WAITLIST', playerId: '1' })).toEqual(state);
+      state = tournamentReducer(state, { type: 'MOVE_TO_WAITLIST', playerId: '5' });
+      expect(state.players['5'].waitlisted).toBe(true);
+      expect(state.queue).not.toContain('5');
+    });
+
+    it('moves someone in at the end of Up Next, level with those waiting', () => {
+      let state = finishMatch(startMatch(addPlayers(initialState, 6)));
+      state = tournamentReducer(state, waitlisted('w', 'x'));
+      state = tournamentReducer(state, { type: 'PROMOTE_PLAYER', playerId: 'w' });
+      expect(state.players.w.waitlisted).toBeUndefined();
+      expect(state.queue.at(-1)).toBe('w');
+      // No catch-up games: those waiting (3 and 4) have had a turn, so they're
+      // counted as having had one too.
+      expect(state.players.w.gamesOffset).toBe(1);
     });
   });
 

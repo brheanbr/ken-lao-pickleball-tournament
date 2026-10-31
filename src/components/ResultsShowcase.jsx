@@ -1,6 +1,7 @@
 import { formatEventDate } from '../utils/eventDate';
 import { initials } from '../utils/initials';
 import { pointDiff, rankPlayers, winRate } from '../utils/leaderboard';
+import { isTakingPart } from '../state/tournamentReducer';
 import Medal from './Medal';
 import MemberBadge from './MemberBadge';
 import { isGuest } from './PlayerName';
@@ -27,8 +28,8 @@ export default function ResultsShowcase({ event, players, matches }) {
   const podium = ranked.slice(0, 3);
   const topTen = ranked.slice(3, HIGHLIGHTED);
   const others = ranked.slice(HIGHLIGHTED);
-  const benched = players.filter((p) => !played(p) && !p.removed);
-  const taking = players.filter((p) => !p.removed).length;
+  const benched = players.filter((p) => !played(p) && isTakingPart(p));
+  const taking = players.filter(isTakingPart).length;
 
   return (
     <section className="results" aria-label="Final results">

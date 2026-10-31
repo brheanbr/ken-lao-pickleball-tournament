@@ -61,16 +61,18 @@ describe('SuperSettings', () => {
     expect(onToggle).toHaveBeenCalledWith('b');
   });
 
-  it('deletes an event only after its name is typed', async () => {
+  it('deletes an event after a yes / no confirmation', async () => {
     const user = userEvent.setup();
     const { onDelete } = renderPage({ openId: 'b', state: STATE });
     await user.click(screen.getByRole('button', { name: 'Delete event' }));
-    const dialog = screen.getByRole('dialog', { name: 'Delete “Friday Night”?' });
+    let dialog = screen.getByRole('dialog', { name: 'Delete “Friday Night”?' });
     expect(dialog.textContent).toContain('live right now');
-    const confirm = within(dialog).getByRole('button', { name: 'Delete event' });
-    expect(confirm.disabled).toBe(true);
-    await user.type(within(dialog).getByLabelText(/Type the event's name/), 'Friday Night');
-    await user.click(confirm);
+    await user.click(within(dialog).getByRole('button', { name: 'No' }));
+    expect(onDelete).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete event' }));
+    dialog = screen.getByRole('dialog', { name: 'Delete “Friday Night”?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Yes, delete' }));
     expect(onDelete).toHaveBeenCalledWith('b');
   });
 });

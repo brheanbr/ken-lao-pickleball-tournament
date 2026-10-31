@@ -58,4 +58,17 @@ describe('EventDetails', () => {
     expect(screen.getByText(/You’re registered as|You're registered as/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Registrations' })).toBeTruthy();
   });
+
+  it('shows the waitlist in order, and Join waitlist when full', () => {
+    const full = { ...EVENT, capacity: 2 };
+    const waitlist = [
+      { id: 'w1', name: 'Wes', memberType: 'guest' },
+      { id: 'w2', name: 'Vi', memberType: 'member' },
+    ];
+    render(<EventDetails event={full} players={PLAYERS} waitlist={waitlist} myRegistration={null} onRegister={() => {}} />);
+    expect(screen.getByText('Full · 2 on the waitlist')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Join waitlist' })).toBeTruthy();
+    const card = screen.getByRole('region', { name: /Waitlist/ });
+    expect(within(card).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['#1WesGuest', '#2ViMember']);
+  });
 });

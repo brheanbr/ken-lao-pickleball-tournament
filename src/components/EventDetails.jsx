@@ -6,11 +6,21 @@ import MemberBadge from './MemberBadge';
 /**
  * What visitors see when they open an event that's open for registration:
  * the details the organizer gave (description, fee, how to pay), open spots
- * with a Register button, and who's going, each tagged Member or Guest.
+ * with a Register button, and who's going, each tagged Member or Guest. Once
+ * it's full, signing up joins the waitlist (shown in sign-up order).
  */
-export default function EventDetails({ event, players, nav, notice, myRegistration, onRegister }) {
+export default function EventDetails({
+  event,
+  players,
+  waitlist = [],
+  nav,
+  notice,
+  myRegistration,
+  onRegister,
+}) {
   const left = Math.max(0, event.capacity - players.length);
   const full = left === 0;
+  const myPlace = waitlist.findIndex((p) => p.id === myRegistration?.playerId) + 1;
   const fill = Math.min(100, (players.length / event.capacity) * 100);
 
   return (
@@ -63,6 +73,27 @@ export default function EventDetails({ event, players, nav, notice, myRegistrati
               <p className="empty">No one yet. Be the first to sign up!</p>
             )}
           </section>
+
+          {waitlist.length > 0 && (
+            <section className="details-card" aria-labelledby="waitlist-heading">
+              <h2 id="waitlist-heading">
+                Waitlist <span className="count">{waitlist.length}</span>
+              </h2>
+              <p className="ss-hint">In sign-up order: the organizer moves people in if a spot opens.</p>
+              <ol className="going-list waitlist-list">
+                {waitlist.map((player, i) => (
+                  <li key={player.id}>
+                    <span className="waitlist-place">#{i + 1}</span>
+                    <span className="going-name">
+                      {player.name}
+                      {myRegistration?.playerId === player.id && <span className="you"> (you)</span>}
+                    </span>
+                    <MemberBadge type={player.memberType} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </div>
 
         <aside className="details-card signup-card" aria-label="Sign up">
@@ -75,7 +106,11 @@ export default function EventDetails({ event, players, nav, notice, myRegistrati
               <span>
                 {players.length}/{event.capacity} signed up
               </span>
-              <span>{full ? 'Full' : `${left} ${left === 1 ? 'spot' : 'spots'} left`}</span>
+              <span>
+                {full
+                  ? `Full${waitlist.length ? ` · ${waitlist.length} on the waitlist` : ''}`
+                  : `${left} ${left === 1 ? 'spot' : 'spots'} left`}
+              </span>
             </div>
             <div
               className="capacity-bar capacity-bar-open"
@@ -88,14 +123,24 @@ export default function EventDetails({ event, players, nav, notice, myRegistrati
               <span style={{ width: `${fill}%` }} />
             </div>
           </div>
-          {myRegistration ? (
-            <p className="signup-done">
-              ✓ You&apos;re registered as <strong>{myRegistration.name}</strong>.
+          {myRegistration &&
+            (myPlace ? (
+              <p className="waitlist-banner">
+                You&apos;re on the waitlist (#{myPlace}) as <strong>{myRegistration.name}</strong>.
+              </p>
+            ) : (
+              <p className="signup-done">
+                ✓ You&apos;re registered as <strong>{myRegistration.name}</strong>.
+              </p>
+            ))}
+          {full && !myRegistration && (
+            <p className="waitlist-banner">
+              <strong>This event is full.</strong> Sign up to join the waitlist.
             </p>
-          ) : null}
+          )}
           {onRegister && (
-            <button className={full || myRegistration ? 'ghost' : undefined} onClick={onRegister}>
-              {myRegistration || full ? 'Registrations' : 'Register'}
+            <button className={myRegistration ? 'ghost' : undefined} onClick={onRegister}>
+              {myRegistration ? 'Registrations' : full ? 'Join waitlist' : 'Register'}
             </button>
           )}
         </aside>

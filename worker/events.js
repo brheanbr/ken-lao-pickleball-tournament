@@ -1,5 +1,6 @@
 import { SKILL_LEVELS } from '../src/constants/skillLevels.js';
 import { pointDiff, rankPlayers } from '../src/utils/leaderboard.js';
+import { isTakingPart, waitlistOf } from '../src/state/tournamentReducer.js';
 import { MAX_NICKNAME } from '../src/constants/members.js';
 import { MAX_DESCRIPTION, MAX_PAYMENT_INFO, parseFee } from '../src/utils/eventInfo.js';
 
@@ -190,7 +191,7 @@ export function summarize(state) {
     .map((p) => ({ name: p.name, wins: p.wins, losses: p.losses, diff: pointDiff(p) }));
   return {
     podium,
-    players: players.filter((p) => !p.removed).length,
+    players: players.filter(isTakingPart).length,
     matches: state?.matchHistory?.length ?? 0,
   };
 }
@@ -206,8 +207,11 @@ export function endEvent(events, id, now, state) {
   return { events: events.map((e) => (e.id === id ? { ...e, ...ended } : e)) };
 }
 
-/** Players taking part: everyone not removed (players on hold count). */
-export const activePlayers = (state) => Object.values(state.players).filter((p) => !p.removed);
+/** Players taking part: not removed and not waitlisted (players on hold count). */
+export const activePlayers = (state) => Object.values(state.players).filter(isTakingPart);
+
+/** How many are on the waitlist. */
+export const waitlistCount = (state) => waitlistOf(state).length;
 
 export const isFull = (state, capacity) => activePlayers(state).length >= capacity;
 
@@ -221,7 +225,10 @@ export function validateNickname(state, nickname) {
   if (name.length > MAX_NICKNAME) {
     return { error: `Keep your nickname under ${MAX_NICKNAME} characters.` };
   }
-  const taken = activePlayers(state).some((p) => p.name.toLowerCase() === name.toLowerCase());
+  // Nicknames are unique across registered players and the waitlist.
+  const taken = Object.values(state.players).some(
+    (p) => !p.removed && p.name.toLowerCase() === name.toLowerCase()
+  );
   if (taken) return { error: `“${name}” is already registered. Try another nickname.` };
   return { name };
 }
