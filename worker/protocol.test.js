@@ -374,6 +374,7 @@ describe('members and guests', () => {
     for (const msg of [
       { type: 'addMember', details: ANA, memberType: 'member' },
       { type: 'updateMember', memberId: 'a', changes: { active: false } },
+      { type: 'deleteMember', memberId: 'a' },
     ]) {
       const result = send(msg);
       expect(result.replies[0].message).toMatch(/Only the admin/);
@@ -399,6 +400,13 @@ describe('members and guests', () => {
     expect(result.members).toBe(members);
     expect(result.broadcastMembers).toBe(false);
     expect(result.replies[0].message).toMatch(/already on the list/);
+  });
+
+  it('deletes a guest and tells the admins', () => {
+    const members = [{ id: 'g', ...ANA, type: 'guest', active: true }];
+    const result = send({ type: 'deleteMember', memberId: 'g' }, { session: ADMIN, members });
+    expect(result.members).toEqual([]);
+    expect(result.broadcastMembers).toBe(true);
   });
 
   it('sends the list to admins when they sign in, never to viewers', () => {

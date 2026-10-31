@@ -33,7 +33,7 @@ import {
   validateNickname,
   visibleEvents,
 } from './events.js';
-import { addPerson, findByName, updatePerson } from './members.js';
+import { addPerson, deletePerson, findByName, updatePerson } from './members.js';
 import { matchPeople, MIN_LOOKUP } from '../src/utils/nicknames.js';
 
 // After this many wrong passcodes within the window, all passcode attempts
@@ -172,6 +172,7 @@ const ADMIN_ONLY = new Set([
   'reopenEvent',
   'addMember',
   'updateMember',
+  'deleteMember',
   'addPlayer',
 ]);
 
@@ -347,6 +348,7 @@ const HANDLERS = {
     changeMembers(result, addPerson(result.members, msg.details, msg.memberType, { id: newId, now })),
   updateMember: (result, msg, { now }) =>
     changeMembers(result, updatePerson(result.members, msg.memberId, msg.changes, now)),
+  deleteMember: (result, msg) => changeMembers(result, deletePerson(result.members, msg.memberId)),
 };
 
 function changeMembers(result, change) {

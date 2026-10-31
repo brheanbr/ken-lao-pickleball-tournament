@@ -10,7 +10,8 @@ import { GENDERS, MAX_NICKNAME, MEMBER_TYPES } from '../src/constants/members.js
  * what they type to register for an event (see the protocol's register).
  *
  * Each person: { id, name, gender, skill, type: member | guest, active,
- * createdAt, updatedAt }. Nobody is deleted: inactive people stay on the list.
+ * createdAt, updatedAt }. Members are never deleted (inactive ones stay on the
+ * list); guests can be deleted by an admin.
  */
 
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -56,6 +57,18 @@ export function syncPlayerTypes(state, members) {
     }
   }
   return changed ? { ...state, players } : state;
+}
+
+/**
+ * Removes a guest from the list for good. Members can't be deleted (mark them
+ * inactive instead). Players already linked to them in events keep their
+ * results; they're just no longer linked to anyone on the list.
+ */
+export function deletePerson(members, id) {
+  const person = members.find((m) => m.id === id);
+  if (!person) return { error: "That person isn't on the list." };
+  if (person.type !== 'guest') return { error: 'Only guests can be deleted. Mark a member inactive instead.' };
+  return { members: members.filter((m) => m.id !== id) };
 }
 
 export function addPerson(members, details, type, { id, now }) {

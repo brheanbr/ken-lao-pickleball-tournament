@@ -233,7 +233,12 @@ export default function App() {
       <AdminPage {...ADMIN_PAGE_TEXT[route.page]} status={status} menu={menu} notice={noticeBar}>
         {/* The other pages show their "Nothing here yet" card for now. */}
         {route.page === 'members' ? (
-          <MembersPage members={live.members} onAdd={live.addMember} onUpdate={live.updateMember} />
+          <MembersPage
+            members={live.members}
+            onAdd={live.addMember}
+            onUpdate={live.updateMember}
+            onDelete={live.deleteMember}
+          />
         ) : route.page === 'super-settings' ? (
           <SuperSettings
             events={events}

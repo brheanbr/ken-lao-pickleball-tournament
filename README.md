@@ -134,8 +134,10 @@ with), a gender (Male, Female or Other) and a skill level.
 - **Edit** changes someone's details; **Make member** / **Make guest** moves them between the
   lists.
 - The switch marks someone **active** or **inactive**. Inactive people are kept, with their
-  details, under the **Inactive** filter and can be switched back at any time. Nobody is
-  deleted.
+  details, under the **Inactive** filter and can be switched back at any time.
+- **Delete** (guests only) removes a guest for good, after typing their nickname to
+  confirm. Their results in events stay but are no longer linked to anyone; if they
+  register again they join as a new guest. Members can't be deleted: mark them inactive.
 - Search filters both lists by nickname.
 
 The roster is saved on the server under its own key (`members`). Only signed-in admins

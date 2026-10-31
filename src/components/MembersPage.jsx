@@ -20,10 +20,11 @@ const tidy = (name) => name.trim().replace(/\s+/g, ' ');
  * person; new nicknames join the Guests. People can be edited, moved between guest and member, and
  * marked inactive (kept, but listed under Inactive).
  */
-export default function MembersPage({ members, onAdd, onUpdate }) {
+export default function MembersPage({ members, onAdd, onUpdate, onDelete = () => {} }) {
   const [query, setQuery] = useState('');
   const [showActive, setShowActive] = useState(true);
   const [form, setForm] = useState(null); // { type } to add, { person } to edit
+  const [deleting, setDeleting] = useState(null); // a guest to delete
 
   const search = query.trim().toLowerCase();
   const shown = members
@@ -72,6 +73,7 @@ export default function MembersPage({ members, onAdd, onUpdate }) {
                     person={person}
                     onEdit={() => setForm({ person })}
                     onUpdate={(changes) => onUpdate(person.id, changes)}
+                    onDelete={() => setDeleting(person)}
                   />
                 ))}
               </ul>
@@ -101,11 +103,66 @@ export default function MembersPage({ members, onAdd, onUpdate }) {
           onCancel={() => setForm(null)}
         />
       )}
+
+      {deleting && (
+        <DeleteGuest
+          guest={deleting}
+          onConfirm={() => {
+            onDelete(deleting.id);
+            setDeleting(null);
+          }}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
     </div>
   );
 }
 
-function PersonRow({ person, onEdit, onUpdate }) {
+/** Deleting can't be undone, so the admin types the guest's nickname to confirm. */
+function DeleteGuest({ guest, onConfirm, onCancel }) {
+  const [typed, setTyped] = useState('');
+  const matches = typed.trim().toLowerCase() === guest.name.toLowerCase();
+
+  return (
+    <ConfirmDialog
+      title={`Delete ${guest.name}?`}
+      confirmLabel="Delete guest"
+      confirmDisabled={!matches}
+      focusConfirm={false}
+      danger
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <p className="dialog-text">
+        {guest.name} is removed from the guest list for good. This can&apos;t be undone.
+      </p>
+      <p className="dialog-note">
+        Their results in past events stay, but are no longer linked to anyone. If they register
+        again, they join as a new guest.
+      </p>
+      <form
+        className="event-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (matches) onConfirm();
+        }}
+      >
+        <label>
+          Type their nickname to confirm
+          <input
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder={guest.name}
+            autoComplete="off"
+            autoFocus
+          />
+        </label>
+      </form>
+    </ConfirmDialog>
+  );
+}
+
+function PersonRow({ person, onEdit, onUpdate, onDelete }) {
   const isGuest = person.type === 'guest';
   return (
     <li className={`person-row${person.active ? '' : ' is-inactive'}`}>
@@ -130,6 +187,12 @@ function PersonRow({ person, onEdit, onUpdate }) {
         >
           {isGuest ? 'Make member' : 'Make guest'}
         </button>
+        {/* Only guests can be deleted; members are marked inactive instead. */}
+        {isGuest && (
+          <button className="ghost small person-delete" onClick={onDelete} aria-label={`Delete ${person.name}`}>
+            Delete
+          </button>
+        )}
         <label className="switch" title={person.active ? 'Active' : 'Inactive'}>
           <input
             type="checkbox"

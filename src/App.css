@@ -5044,3 +5044,20 @@ button.icon-button.court-rename:hover:not(:disabled) {
     height: 36px;
   }
 }
+
+button.ghost.person-delete {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+}
+
+button.ghost.person-delete:hover:not(:disabled) {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+@media (max-width: 560px) {
+  .person-actions {
+    flex-wrap: wrap;
+  }
+}

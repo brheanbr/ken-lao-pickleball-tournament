@@ -88,4 +88,21 @@ describe('MembersPage', () => {
     expect(screen.getByText('Ana Reyes')).toBeTruthy();
     expect(screen.queryByText('Bo Cruz')).toBeNull();
   });
+
+  it('deletes a guest only after their nickname is typed; members have no Delete', async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn();
+    render(<MembersPage members={PEOPLE} onAdd={() => {}} onUpdate={() => {}} onDelete={onDelete} />);
+    expect(screen.queryByRole('button', { name: 'Delete Ana Reyes' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Bo Cruz' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Bo Cruz?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Delete guest' });
+    expect(confirm.disabled).toBe(true);
+    await user.type(within(dialog).getByLabelText('Type their nickname to confirm'), 'bo cru');
+    expect(confirm.disabled).toBe(true);
+    await user.type(within(dialog).getByLabelText('Type their nickname to confirm'), 'z');
+    await user.click(confirm);
+    expect(onDelete).toHaveBeenCalledWith('b');
+  });
 });

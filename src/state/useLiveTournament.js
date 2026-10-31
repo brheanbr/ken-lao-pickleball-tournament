@@ -305,6 +305,7 @@ export function useLiveTournament() {
     members,
     addMember: (details, memberType) => send({ type: 'addMember', details, memberType }),
     updateMember: (memberId, changes) => send({ type: 'updateMember', memberId, changes }),
+    deleteMember: (memberId) => send({ type: 'deleteMember', memberId }),
     // This device's registration for the current event, if it still exists.
     myRegistration: mine && state?.players[mine.playerId] ? mine : null,
     organizer: { isOrganizer, authPending, authError, unlock, lock },

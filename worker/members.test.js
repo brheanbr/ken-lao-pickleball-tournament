@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPerson, syncPlayerTypes, updatePerson, validatePerson } from './members.js';
+import { addPerson, deletePerson, syncPlayerTypes, updatePerson, validatePerson } from './members.js';
 
 const NOW = Date.parse('2026-10-30T10:00:00Z');
 const ANA = { name: 'Ana Reyes', gender: 'Female', skill: 'Advanced' };
@@ -82,5 +82,15 @@ describe('syncPlayerTypes', () => {
     expect(synced.players['1'].memberType).toBe('member');
     expect(synced.players['2']).toBe(state.players['2']);
     expect(syncPlayerTypes(synced, members)).toBe(synced);
+  });
+});
+
+describe('deletePerson', () => {
+  it('deletes guests only', () => {
+    let { members } = add([], ANA, 'member', 'a');
+    members = add(members, { ...ANA, name: 'Bo' }, 'guest', 'b').members;
+    expect(deletePerson(members, 'a').error).toMatch(/Only guests/);
+    expect(deletePerson(members, 'b').members.map((m) => m.id)).toEqual(['a']);
+    expect(deletePerson(members, 'zzz').error).toBeTruthy();
   });
 });
