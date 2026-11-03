@@ -75,10 +75,14 @@ export default function ResultsShowcase({
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const picture = pictureRef.current;
       await Promise.all([...picture.querySelectorAll('img')].map((img) => img.decode?.().catch(() => {})));
-      const url = await toPng(picture, {
+      const options = {
         pixelRatio: 2,
         backgroundColor: getComputedStyle(document.body).backgroundColor,
-      });
+      };
+      // Safari can leave out fonts and images on the first drawing, so the
+      // picture is drawn twice and the second one kept.
+      await toPng(picture, options);
+      const url = await toPng(picture, options);
       const link = document.createElement('a');
       link.href = url;
       link.download = resultsFileName(event.name);

@@ -5292,8 +5292,22 @@ button.ghost.person-delete:hover:not(:disabled) {
 }
 
 .results-desktop .ranking-row {
-  grid-template-columns: 28px 36px minmax(0, 1fr) auto minmax(90px, 140px) 44px;
+  grid-template-columns: 32px 36px minmax(0, 1fr) 80px 170px 64px;
   row-gap: 0;
+}
+
+/* Room to spare for numbers, in case a device draws the picture in a wider
+   font. */
+.results-desktop .ranking-record,
+.results-desktop .ranking-rate,
+.results-desktop .ranking-diff,
+.results-desktop .podium-wl,
+.results-desktop .results-stats {
+  white-space: nowrap;
+}
+
+.results-desktop .ranking-record {
+  text-align: right;
 }
 
 .results-desktop .ranking-row .person-avatar {
