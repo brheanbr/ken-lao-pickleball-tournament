@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+import { toPng } from 'html-to-image';
 import { formatEventDate } from '../utils/eventDate';
 import { initials } from '../utils/initials';
 import {
@@ -24,6 +26,13 @@ const HIGHLIGHTED = 10;
 const percent = (player) => Math.round(winRate(player) * 100);
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 const played = (player) => player.wins + player.losses > 0;
+
+/** "Halloween Open Play" → "halloween-open-play-results.png". */
+export const resultsFileName = (name) =>
+  `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event'}-results.png`;
+
+// Leaves the Download button and the organizer's switch out of the picture.
+const inPicture = (node) => !node.classList?.contains('no-capture');
 
 /**
  * An ended event's results, front and centre: a celebratory header, the top
@@ -52,9 +61,39 @@ export default function ResultsShowcase({
   const firstOther = medalled + topTen.length + 1;
   const benched = players.filter((p) => !played(p) && isTakingPart(p));
   const taking = players.filter(isTakingPart).length;
+  const resultsRef = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  // Saves the results as a picture: the whole list, still and unscrolled,
+  // with the club's name at the bottom.
+  async function download() {
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const url = await toPng(resultsRef.current, {
+        pixelRatio: 2,
+        filter: inPicture,
+        backgroundColor: getComputedStyle(document.body).backgroundColor,
+      });
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = resultsFileName(event.name);
+      link.click();
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <section className="results" aria-label="Final results">
+    <section
+      ref={resultsRef}
+      className={saving ? 'results results-capturing' : 'results'}
+      aria-label="Final results"
+    >
       <div className="confetti" aria-hidden="true">
         {Array.from({ length: CONFETTI_PIECES }, (_, i) => (
           <span key={i} />
@@ -70,10 +109,16 @@ export default function ResultsShowcase({
         </p>
       </header>
 
-      {showTeamUpsToggle && (
-        <div className="results-toggle">
-          <HideTeamUps on={hideTeamUps} onChange={onHideTeamUps} />
-        </div>
+      <div className="results-toggle no-capture">
+        {showTeamUpsToggle && <HideTeamUps on={hideTeamUps} onChange={onHideTeamUps} />}
+        <button className="ghost small results-download" onClick={download} disabled={saving}>
+          {saving ? 'Saving…' : '⬇ Download'}
+        </button>
+      </div>
+      {saveFailed && (
+        <p className="hint results-save-failed no-capture">
+          Couldn&apos;t save the picture. Try again, or take a screenshot instead.
+        </p>
       )}
 
       {podium.length ? (
@@ -131,6 +176,14 @@ export default function ResultsShowcase({
       {benched.length > 0 && (
         <p className="results-benched">
           Didn&apos;t play: {benched.map((p) => p.name).join(', ')}
+        </p>
+      )}
+
+      {/* Only in the saved picture. */}
+      {saving && (
+        <p className="results-brand">
+          <img src="/skibidinks-logo.jpg" alt="" />
+          SKIBIDINKS <span className="accent">Pickleball</span>
         </p>
       )}
     </section>

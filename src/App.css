@@ -5192,8 +5192,64 @@ button.ghost.person-delete:hover:not(:disabled) {
 
 .results-toggle {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  gap: 10px;
   margin-top: 18px;
+}
+
+.results-download {
+  min-height: 40px;
+  border-radius: 999px;
+}
+
+.results-save-failed {
+  text-align: center;
+}
+
+/* Saving the results as a picture: everything still, the whole list shown
+   (not scrolled), and the club's name at the bottom. */
+.results-capturing,
+.results-capturing * {
+  animation: none !important;
+}
+
+.results-capturing {
+  margin: 0;
+  box-shadow: none;
+}
+
+.results-capturing .confetti {
+  display: none;
+}
+
+.results-capturing .results-head h2 {
+  background-position: 0 0;
+}
+
+.results-capturing .ranking-scroll {
+  max-height: none;
+  overflow: visible;
+  mask-image: none;
+}
+
+.results-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 24px 0 0;
+  color: var(--muted);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.results-brand img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 /* A medal shared by tied players: their initials, smaller, and their names

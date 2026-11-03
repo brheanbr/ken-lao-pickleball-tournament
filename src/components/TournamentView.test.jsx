@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { useReducer } from 'react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { tournamentReducer, initialState } from '../state/tournamentReducer';
 import TournamentView from './TournamentView';
+import { resultsFileName } from './ResultsShowcase';
+
+// Drawing the results as a picture needs a real browser.
+vi.mock('html-to-image', () => ({ toPng: vi.fn(async () => 'data:image/png;base64,AAAA') }));
 
 // Runs the view against a local reducer in place of the live server.
 function LocalEvent({ canEdit = true, initial = initialState }) {
@@ -478,6 +482,24 @@ describe('TournamentView', () => {
       expect(screen.getByRole('button', { name: 'Edit the result of match 1' })).toBeTruthy();
     });
 
+    it('lets anyone save the results as a picture', async () => {
+      const user = userEvent.setup();
+      const { toPng } = await import('html-to-image');
+      const saved = [];
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+        saved.push([this.download, this.href]);
+      });
+      render(<TournamentView state={state} dispatch={() => {}} canEdit={false} event={event} />);
+      await user.click(screen.getByRole('button', { name: /Download/ }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(toPng).toHaveBeenCalledWith(screen.getByRole('region', { name: 'Final results' }), expect.objectContaining({ pixelRatio: 2 }));
+      // The button and switches stay out of the picture.
+      const { filter } = toPng.mock.calls[0][1];
+      expect(filter(screen.getByRole('button', { name: /Download/ }).parentElement)).toBe(false);
+      expect(saved).toEqual([['year-end-results.png', 'data:image/png;base64,AAAA']]);
+      click.mockRestore();
+    });
+
     it('says when nobody played', () => {
       render(<TournamentView state={initialState} dispatch={() => {}} canEdit={false} event={event} />);
       expect(screen.getByText('No matches were played.')).toBeTruthy();
@@ -589,3 +611,9 @@ describe('TournamentView', () => {
   });
 });
 
+describe('resultsFileName', () => {
+  it('names the picture after the event', () => {
+    expect(resultsFileName('Halloween Open Play!')).toBe('halloween-open-play-results.png');
+    expect(resultsFileName('💥')).toBe('event-results.png');
+  });
+});
