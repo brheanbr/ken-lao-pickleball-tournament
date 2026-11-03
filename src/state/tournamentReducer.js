@@ -20,6 +20,7 @@ export const initialState = {
   onHold: [], // player ids taking a break: kept with their stats, never matched
   teams: [], // Team-up pairs [idA, idB]: partners for the rest of the session
   autoStart: false, // start a court's next match as soon as its result is recorded
+  hideTeamUps: false, // leave players who played as a Team-up out of the rankings
 };
 
 /**
@@ -86,6 +87,24 @@ function withPartner(state, playerId) {
   const partner = partnerOf(state, playerId);
   return partner ? [playerId, partner] : [playerId];
 }
+
+/**
+ * Everyone who played at least one match as a Team-up pair, from the match
+ * records, so pairs that split later still count.
+ */
+export function teamUpPlayerIds(state) {
+  const ids = new Set();
+  for (const match of state.matchHistory ?? []) {
+    if (!match.teamUp || !match.playerIds) continue;
+    splitIntoTeams(match.playerIds).forEach((team, side) => {
+      if (match.teamUp[side]) team.forEach((id) => ids.add(id));
+    });
+  }
+  return ids;
+}
+
+/** The players left out of the rankings: Team-up players, when hidden. */
+export const unrankedIds = (state) => (state.hideTeamUps ? teamUpPlayerIds(state) : new Set());
 
 const endTeamOf = (state, playerId) => teamsOf(state).filter((t) => !t.includes(playerId));
 
@@ -278,6 +297,9 @@ function applyAction(state, action) {
 
     case 'SET_AUTO_START':
       return { ...state, autoStart: Boolean(action.on) };
+
+    case 'SET_HIDE_TEAM_UPS':
+      return { ...state, hideTeamUps: Boolean(action.on) };
 
     case 'CHANGE_MATCHUP':
       return changeMatchup(state, action.courtId, action.playerIds);

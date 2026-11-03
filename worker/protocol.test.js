@@ -593,6 +593,38 @@ describe('undoing a start, and correcting an ended event', () => {
   });
 });
 
+describe('Hide Team-ups', () => {
+  it('lets admins hide Team-up players from an ended event\'s podium and show them again', () => {
+    const live = [event('e', 'live', { capacity: 20 })];
+    let state = stateWith(4, live);
+    state = send({ type: 'action', eventId: 'e', action: { type: 'START_MATCH', courtId: 1, startedAt: 'a' } }, { session: ADMIN, events: live, state }).state;
+    state = send({ type: 'action', eventId: 'e', action: { type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' } }, { session: ADMIN, events: live, state }).state;
+    // The winners played as a Team-up pair.
+    const [match] = state.matchHistory;
+    state = { ...state, matchHistory: [{ ...match, teamUp: [true, false] }] };
+    const ended = send({ type: 'endEvent', eventId: 'e' }, { session: ADMIN, events: live, state });
+    const winners = match.playerIds.slice(0, 2).map((id) => `P${id}`);
+    const podium = (events) => events[0].results.podium.map((p) => p.name);
+    expect(podium(ended.events)).toEqual(expect.arrayContaining(winners));
+
+    const hide = { type: 'action', eventId: 'e', action: { type: 'SET_HIDE_TEAM_UPS', on: true } };
+    const hidden = send(hide, { session: ADMIN, events: ended.events, state: ended.state });
+    expect(hidden.state.hideTeamUps).toBe(true);
+    expect(podium(hidden.events)).not.toEqual(expect.arrayContaining([winners[0]]));
+    expect(podium(hidden.events)).toHaveLength(2);
+
+    const shown = send(
+      { ...hide, action: { type: 'SET_HIDE_TEAM_UPS', on: false } },
+      { session: ADMIN, events: hidden.events, state: hidden.state }
+    );
+    expect(podium(shown.events)).toEqual(expect.arrayContaining(winners));
+
+    const refused = send(hide, { session: VIEWER, events: ended.events, state: ended.state });
+    expect(refused.state).toBe(ended.state);
+    expect(refused.replies[0].type).toBe('error');
+  });
+});
+
 describe('Super Settings', () => {
   it('deletes an event, its stored state and its registration keys', () => {
     const events = [event('a', 'ended'), event('b', 'live')];

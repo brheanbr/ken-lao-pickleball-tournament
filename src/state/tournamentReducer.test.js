@@ -7,6 +7,8 @@ import {
   waitlistOf,
   initialState,
   newEventState,
+  teamUpPlayerIds,
+  unrankedIds,
   validCourtName,
 } from './tournamentReducer';
 
@@ -725,3 +727,29 @@ describe('tournamentReducer', () => {
   });
 });
 
+
+describe('Hide Team-ups', () => {
+  // Match records keep which sides were Team-up pairs, even after a pair splits.
+  const state = {
+    ...initialState,
+    matchHistory: [
+      { playerIds: ['1', '2', '3', '4'], teamUp: [false, true] },
+      { playerIds: ['5', '6', '7', '8'], teamUp: [false, false] },
+      { playerIds: ['9', '1', '5', '3'] }, // from before Team-ups existed
+    ],
+  };
+
+  it('finds everyone who played as a Team-up pair', () => {
+    expect([...teamUpPlayerIds(state)].sort()).toEqual(['3', '4']);
+    expect(teamUpPlayerIds(initialState).size).toBe(0);
+  });
+
+  it('leaves them out of the rankings only while hidden', () => {
+    expect(unrankedIds(state).size).toBe(0);
+    const hidden = tournamentReducer(state, { type: 'SET_HIDE_TEAM_UPS', on: true });
+    expect(hidden.hideTeamUps).toBe(true);
+    expect([...unrankedIds(hidden)].sort()).toEqual(['3', '4']);
+    const shown = tournamentReducer(hidden, { type: 'SET_HIDE_TEAM_UPS', on: false });
+    expect(unrankedIds(shown).size).toBe(0);
+  });
+});

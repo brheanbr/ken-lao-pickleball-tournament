@@ -408,6 +408,27 @@ describe('TournamentView', () => {
     expect(screen.queryByRole('button', { name: '+ Add Court' })).toBeNull();
   });
 
+  it('shows tied medals and Team-up players greyed out on the live Leaderboard', async () => {
+    const user = userEvent.setup();
+    const record = (id, wins, losses, pointsFor, pointsAgainst) => ({
+      id, name: `P${id}`, skill: 'Beginner', wins, losses, pointsFor, pointsAgainst, gamesOffset: 0,
+    });
+    const initial = {
+      ...initialState,
+      players: { 1: record('1', 3, 0, 33, 10), 2: record('2', 3, 0, 33, 10), 3: record('3', 1, 0, 11, 5), 4: record('4', 0, 3, 10, 33) },
+      matchHistory: [{ id: 1, courtId: 1, teams: [['P3', 'P4'], ['P1', 'P2']], playerIds: ['3', '4', '1', '2'], teamUp: [true, false], scores: [11, 5] }],
+    };
+    render(<LocalEvent initial={initial} />);
+    const board = screen.getByRole('heading', { name: 'Leaderboard' }).closest('section');
+    expect(within(board).getAllByRole('img', { name: '1st place' })).toHaveLength(2);
+    expect(within(board).getByText('<3 games')).toBeTruthy();
+
+    await user.click(within(board).getByRole('switch', { name: 'Hide Team-up players from the rankings' }));
+    expect(within(board).getByText('Not ranked: Team-up')).toBeTruthy();
+    const rows = within(board).getAllByRole('row').filter((r) => r.className === 'row-unranked');
+    expect(rows.map((r) => r.textContent.match(/P\d/)[0])).toEqual(['P3', 'P4']);
+  });
+
   describe('an ended event', () => {
     const record = (id, wins, losses, pointsFor, pointsAgainst, extra = {}) => ({
       id, name: `P${id}`, skill: 'Beginner', wins, losses, pointsFor, pointsAgainst, gamesOffset: 0, ...extra,
@@ -460,6 +481,54 @@ describe('TournamentView', () => {
     it('says when nobody played', () => {
       render(<TournamentView state={initialState} dispatch={() => {}} canEdit={false} event={event} />);
       expect(screen.getByText('No matches were played.')).toBeTruthy();
+    });
+
+    it('shares a podium place between players in a true tie', () => {
+      const tied = {
+        ...state,
+        players: { ...state.players, 1: record('1', 3, 0, 33, 10) },
+      };
+      render(<TournamentView state={tied} dispatch={() => {}} canEdit={false} event={event} />);
+      const podium = screen.getByRole('list', { name: 'Top three' });
+      const spots = within(podium).getAllByRole('listitem').map((li) => li.querySelector('.results-name').textContent);
+      expect(spots).toEqual(['2nd: P4', '1st: P1&P2', '3rd: P3Guest']);
+      expect(within(podium).getByText('Champions')).toBeTruthy();
+    });
+
+    // P1 and P2 won the only match as a Team-up pair.
+    const teamed = {
+      ...state,
+      matchHistory: [{ ...state.matchHistory[0], teamUp: [true, false] }],
+    };
+
+    function EndedEvent({ initial }) {
+      const [current, dispatch] = useReducer(tournamentReducer, initial);
+      return (
+        <TournamentView state={current} dispatch={dispatch} canEdit={false} organizer={{ isOrganizer: true }} event={event} />
+      );
+    }
+
+    it('lets organizers hide Team-up players from the rankings, and show them again', async () => {
+      const user = userEvent.setup();
+      render(<EndedEvent initial={teamed} />);
+      const toggle = screen.getByRole('switch', { name: 'Hide Team-up players from the rankings' });
+      expect(screen.queryByRole('list', { name: 'Not ranked: Team-up' })).toBeNull();
+
+      await user.click(toggle);
+      const unranked = screen.getByRole('list', { name: 'Not ranked: Team-up' });
+      expect(within(unranked).getAllByRole('listitem').map((li) => li.textContent.match(/P\d/)[0])).toEqual(['P1', 'P2']);
+      const podium = screen.getByRole('list', { name: 'Top three' });
+      expect([...podium.textContent.matchAll(/: (P\d)/g)].map((m) => m[1]).sort()).toEqual(['P3', 'P4', 'P5']);
+      expect(within(podium).getByText('Champion')).toBeTruthy();
+
+      await user.click(toggle);
+      expect(screen.queryByRole('list', { name: 'Not ranked: Team-up' })).toBeNull();
+    });
+
+    it('tells viewers Team-ups aren\'t ranked, without the switch', () => {
+      render(<TournamentView state={{ ...teamed, hideTeamUps: true }} dispatch={() => {}} canEdit={false} event={event} />);
+      expect(screen.getByText('Team-ups not ranked')).toBeTruthy();
+      expect(screen.queryByRole('switch', { name: /Hide Team-up/ })).toBeNull();
     });
 
     it('highlights the top 10 and puts everyone below in a scrollable list', () => {

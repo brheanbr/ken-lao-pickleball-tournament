@@ -1,13 +1,20 @@
 import { formatEventDate } from '../utils/eventDate';
 import { initials } from '../utils/initials';
-import { pointDiff, rankPlayers, winRate } from '../utils/leaderboard';
+import {
+  isQualified,
+  MIN_RANKED_GAMES,
+  podiumGroups,
+  podiumPlaces,
+  pointDiff,
+  standings,
+  winRate,
+} from '../utils/leaderboard';
 import { isTakingPart } from '../state/tournamentReducer';
 import Medal from './Medal';
+import HideTeamUps from './HideTeamUps';
 import MemberBadge from './MemberBadge';
 import { isGuest } from './PlayerName';
 
-// Shown 2nd, 1st, 3rd so the champion stands in the middle, highest.
-const PODIUM_ORDER = [1, 0, 2];
 const MEDALS = ['gold', 'silver', 'bronze'];
 const PLACES = ['1st', '2nd', '3rd'];
 const CONFETTI_PIECES = 28;
@@ -22,12 +29,27 @@ const played = (player) => player.wins + player.losses > 0;
  * An ended event's results, front and centre: a celebratory header, the top
  * three on a podium, 4th to 10th highlighted, then everyone else in a
  * scrollable list (all in the same order as the leaderboard). `players` includes removed players, who keep their results.
+ * Players in a true tie share a medal ("Ana & Ben"); there are always at most
+ * three medals.
+ *
+ * `unrankedIds` (Team-up players, when hidden) are listed greyed out at the
+ * end. `hideTeamUps` and `onHideTeamUps` drive the organizer's switch.
  */
-export default function ResultsShowcase({ event, players, matches }) {
-  const ranked = rankPlayers(players.filter(played));
-  const podium = ranked.slice(0, 3);
-  const topTen = ranked.slice(3, HIGHLIGHTED);
-  const others = ranked.slice(HIGHLIGHTED);
+export default function ResultsShowcase({
+  event,
+  players,
+  matches,
+  unrankedIds = new Set(),
+  hideTeamUps = false,
+  onHideTeamUps = null,
+  showTeamUpsToggle = false,
+}) {
+  const { ranked, excluded } = standings(players.filter(played), unrankedIds);
+  const medalled = podiumPlaces(ranked).length;
+  const podium = podiumGroups(podiumPlaces(ranked));
+  const topTen = ranked.slice(medalled, Math.max(HIGHLIGHTED, medalled));
+  const others = ranked.slice(medalled + topTen.length);
+  const firstOther = medalled + topTen.length + 1;
   const benched = players.filter((p) => !played(p) && isTakingPart(p));
   const taking = players.filter(isTakingPart).length;
 
@@ -48,10 +70,16 @@ export default function ResultsShowcase({ event, players, matches }) {
         </p>
       </header>
 
+      {showTeamUpsToggle && (
+        <div className="results-toggle">
+          <HideTeamUps on={hideTeamUps} onChange={onHideTeamUps} />
+        </div>
+      )}
+
       {podium.length ? (
         <ol className="results-podium" aria-label="Top three">
-          {PODIUM_ORDER.filter((place) => podium[place]).map((place) => (
-            <PodiumSpot key={place} player={podium[place]} place={place} />
+          {podium.map((group) => (
+            <PodiumSpot key={group.place} group={group} />
           ))}
         </ol>
       ) : (
@@ -61,9 +89,9 @@ export default function ResultsShowcase({ event, players, matches }) {
       {topTen.length > 0 && (
         <div className="rankings">
           <h3>Top 10</h3>
-          <ol className="ranking-list ranking-top" start={4} aria-label="4th to 10th">
+          <ol className="ranking-list ranking-top" start={medalled + 1} aria-label={`${medalled + 1}th to ${firstOther - 1}th`}>
             {topTen.map((player, i) => (
-              <RankRow key={player.id} player={player} rank={i + 4} />
+              <RankRow key={player.id} player={player} rank={i + medalled + 1} />
             ))}
           </ol>
         </div>
@@ -76,14 +104,27 @@ export default function ResultsShowcase({ event, players, matches }) {
           </h3>
           <ol
             className="ranking-list ranking-scroll"
-            start={HIGHLIGHTED + 1}
-            aria-label={`${HIGHLIGHTED + 1}th and below`}
+            start={firstOther}
+            aria-label={`${firstOther}th and below`}
             tabIndex={0}
           >
             {others.map((player, i) => (
-              <RankRow key={player.id} player={player} rank={i + HIGHLIGHTED + 1} />
+              <RankRow key={player.id} player={player} rank={i + firstOther} />
             ))}
           </ol>
+        </div>
+      )}
+
+      {excluded.length > 0 && (
+        <div className="rankings rankings-unranked">
+          <h3>
+            Not ranked: Team-up <span className="count">{excluded.length}</span>
+          </h3>
+          <ul className="ranking-list" aria-label="Not ranked: Team-up">
+            {excluded.map((player) => (
+              <RankRow key={player.id} player={player} rank="—" unranked />
+            ))}
+          </ul>
         </div>
       )}
 
@@ -96,8 +137,13 @@ export default function ResultsShowcase({ event, players, matches }) {
   );
 }
 
-function PodiumSpot({ player, place }) {
+/** One medal, with everyone who shares it ("Ana & Ben"). */
+function PodiumSpot({ group }) {
+  const { place, players: [first, ...rest] } = group;
+  const shared = rest.length > 0;
   const champion = place === 0;
+  // Players in a tie have the same win % and points; W/L shows when it matches too.
+  const sameRecord = rest.every((p) => p.wins === first.wins && p.losses === first.losses);
   return (
     <li className={`results-spot results-${MEDALS[place]}`}>
       {champion && (
@@ -105,27 +151,34 @@ function PodiumSpot({ player, place }) {
           👑
         </span>
       )}
-      <span className="results-avatar" aria-hidden="true">
-        <span>{initials(player.name)}</span>
+      <span className={shared ? 'results-avatar results-avatar-shared' : 'results-avatar'} aria-hidden="true">
+        <span>{shared ? group.players.map((p) => initials(p.name)[0]).join('&') : initials(first.name)}</span>
         <Medal place={place} />
       </span>
       <span className="results-name">
         <span className="visually-hidden">{PLACES[place]}: </span>
-        {player.name}
-        {isGuest(player) && <MemberBadge type="guest" />}
+        {group.players.map((player, i) => (
+          <span key={player.id} className="results-name-part">
+            {i > 0 && <span className="results-and">&</span>}
+            {player.name}
+            {isGuest(player) && <MemberBadge type="guest" />}
+          </span>
+        ))}
       </span>
-      <span className="podium-wl">
-        <span className="wins">{player.wins}W</span>
-        <span className="losses">{player.losses}L</span>
-      </span>
+      {sameRecord && (
+        <span className="podium-wl">
+          <span className="wins">{first.wins}W</span>
+          <span className="losses">{first.losses}L</span>
+        </span>
+      )}
       <span className="results-stats">
-        {percent(player)}% wins · {signed(pointDiff(player))}
+        {percent(first)}% wins · {signed(pointDiff(first))}
       </span>
       <span className="results-step" aria-hidden="true">
         {champion ? (
           <>
             1st
-            <small>Champion</small>
+            <small>{shared ? 'Champions' : 'Champion'}</small>
           </>
         ) : (
           PLACES[place]
@@ -135,9 +188,9 @@ function PodiumSpot({ player, place }) {
   );
 }
 
-function RankRow({ player, rank }) {
+function RankRow({ player, rank, unranked = false }) {
   return (
-    <li className="ranking-row">
+    <li className={unranked ? 'ranking-row ranking-row-unranked' : 'ranking-row'}>
       <span className="ranking-rank">{rank}</span>
       <span className={`person-avatar person-avatar-${player.memberType ?? 'member'}`} aria-hidden="true">
         {initials(player.name)}
@@ -146,6 +199,12 @@ function RankRow({ player, rank }) {
         <span className="ranking-name-text">{player.name}</span>
         {isGuest(player) && <MemberBadge type="guest" />}
         {player.removed && <span className="status-badge status-out">Out</span>}
+        {unranked && <span className="status-badge status-team-up">Team-up</span>}
+        {!unranked && !isQualified(player) && (
+          <span className="few-games" title={`Needs ${MIN_RANKED_GAMES} games to rank above the rest`}>
+            &lt;{MIN_RANKED_GAMES} games
+          </span>
+        )}
       </span>
       <span className="ranking-record">
         {player.wins}–{player.losses}

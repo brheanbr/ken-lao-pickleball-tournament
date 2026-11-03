@@ -4,6 +4,7 @@ import { formatEventDate } from '../utils/eventDate';
 import { formatFee } from '../utils/eventInfo';
 import { isTakingPart } from '../state/tournamentReducer';
 import { initials } from '../utils/initials';
+import { joinNames, podiumGroups } from '../utils/leaderboard';
 import EventForm from './EventForm';
 import OrganizerLogin from './OrganizerLogin';
 import TopBar from './TopBar';
@@ -12,8 +13,7 @@ import Medal from './Medal';
 const newestFirst = (a, b) => b.startsAt.localeCompare(a.startsAt);
 const soonestFirst = (a, b) => a.startsAt.localeCompare(b.startsAt);
 
-// Shown 2nd, 1st, 3rd so the winner stands in the middle, highest.
-const PODIUM_ORDER = [1, 0, 2];
+// Medal colours by place; the card shows them silver, gold, bronze (podiumGroups).
 const MEDALS = ['gold', 'silver', 'bronze'];
 const PLACES = ['1st', '2nd', '3rd'];
 
@@ -260,29 +260,33 @@ function EventCardHead({ event }) {
 
 function PastCard({ event, onOpen }) {
   const { podium = [], players, matches } = event.results ?? {};
+  // Podiums saved before ties existed have no place: their order is the place.
+  const groups = podiumGroups(podium.map((p, i) => ({ player: p, place: p.place ?? i })));
 
   return (
     <button className="event-card" onClick={() => onOpen(event.id)}>
       <EventCardHead event={event} />
       {podium.length ? (
         <span className="podium" aria-label="Top players">
-          {PODIUM_ORDER.filter((place) => podium[place]).map((place) => {
-            const p = podium[place];
+          {groups.map(({ place, players: [p, ...rest] }) => {
+            const names = joinNames([p, ...rest]);
             return (
               <span key={place} className={`podium-spot podium-${MEDALS[place]}`}>
-                <span className="podium-avatar" aria-hidden="true">
-                  {initials(p.name)}
+                <span className={rest.length ? 'podium-avatar podium-avatar-shared' : 'podium-avatar'} aria-hidden="true">
+                  {rest.length ? [p, ...rest].map((x) => initials(x.name)[0]).join('&') : initials(p.name)}
                   <Medal place={place} />
                 </span>
-                <span className="podium-name" title={p.name}>
+                <span className={rest.length ? 'podium-name podium-name-shared' : 'podium-name'} title={names}>
                   <span className="visually-hidden">{PLACES[place]}: </span>
-                  {p.name}
+                  {names}
                 </span>
                 <span className="podium-stats">
-                  <span className="podium-wl">
-                    <span className="wins">{p.wins}W</span>
-                    <span className="losses">{p.losses}L</span>
-                  </span>
+                  {rest.every((x) => x.wins === p.wins && x.losses === p.losses) && (
+                    <span className="podium-wl">
+                      <span className="wins">{p.wins}W</span>
+                      <span className="losses">{p.losses}L</span>
+                    </span>
+                  )}
                   <span className="podium-rate">{winPercent(p)}% wins</span>
                 </span>
                 <span className="podium-step" aria-hidden="true">

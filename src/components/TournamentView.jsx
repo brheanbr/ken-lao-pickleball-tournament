@@ -1,4 +1,4 @@
-import { isPlaying, isTakingPart } from '../state/tournamentReducer';
+import { isPlaying, isTakingPart, teamUpPlayerIds, unrankedIds } from '../state/tournamentReducer';
 import { buildPartners } from '../utils/matchmaking';
 import Header from './Header';
 import AddPlayerForm from './AddPlayerForm';
@@ -10,6 +10,7 @@ import OnHoldList from './OnHoldList';
 import StartMatches from './StartMatches';
 import ComingUp from './ComingUp';
 import ResultsShowcase from './ResultsShowcase';
+import HideTeamUps from './HideTeamUps';
 
 /**
  * The whole event screen. Viewers (canEdit false) see the same event live,
@@ -56,6 +57,14 @@ export default function TournamentView({
     capacity && activePlayers.length >= capacity
       ? `Event is full (${activePlayers.length}/${capacity}).`
       : null;
+  // Team-up players can be left out of the rankings, even after the event
+  // ends; the switch shows once someone has played as a Team-up.
+  const unranked = unrankedIds(state);
+  const hasTeamUps = teamUpPlayerIds(state).size > 0;
+  const hideTeamUps = Boolean(state.hideTeamUps);
+  const setHideTeamUps = canEdit || (organizer?.isOrganizer && ended)
+    ? (on) => dispatch({ type: 'SET_HIDE_TEAM_UPS', on })
+    : null;
   const setSkill = canEdit
     ? (playerId, skill) => dispatch({ type: 'SET_SKILL', playerId, skill })
     : null;
@@ -102,7 +111,15 @@ export default function TournamentView({
       )}
 
       {ended && (
-        <ResultsShowcase event={event} players={allPlayers} matches={state.matchHistory.length} />
+        <ResultsShowcase
+          event={event}
+          players={allPlayers}
+          matches={state.matchHistory.length}
+          unrankedIds={unranked}
+          hideTeamUps={hideTeamUps}
+          onHideTeamUps={setHideTeamUps}
+          showTeamUpsToggle={hasTeamUps || hideTeamUps}
+        />
       )}
 
       <MatchDetails ended={ended} open={Boolean(event?.editing)} count={state.matchHistory.length}>
@@ -202,8 +219,17 @@ export default function TournamentView({
         <div className={ended ? undefined : 'layout layout-results'}>
           {!ended && (
             <section className="panel">
-              <h2>Leaderboard</h2>
-              <Leaderboard players={rankedPlayers} heldIds={state.onHold ?? []} />
+              <div className="panel-head">
+                <h2>Leaderboard</h2>
+                {(hasTeamUps || hideTeamUps) && (
+                  <HideTeamUps on={hideTeamUps} onChange={setHideTeamUps} />
+                )}
+              </div>
+              <Leaderboard
+                players={rankedPlayers}
+                heldIds={state.onHold ?? []}
+                unrankedIds={unranked}
+              />
             </section>
           )}
 

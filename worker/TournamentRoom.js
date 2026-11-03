@@ -1,6 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
-import { activePlayers, migrateLegacy, summarize, visibleEvents, waitlistCount } from './events.js';
+import {
+  activePlayers,
+  migrateLegacy,
+  RANKING_VERSION,
+  summarize,
+  visibleEvents,
+  waitlistCount,
+} from './events.js';
 import { syncPlayerTypes } from './members.js';
 import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
 
@@ -56,7 +63,10 @@ export class TournamentRoom extends DurableObject {
 
   // Events that ended before results were saved with them get theirs now.
   async addMissingResults() {
-    const missing = this.events.filter((e) => e.status === 'ended' && !e.results);
+    // Also podiums worked out under an older ranking rule.
+    const missing = this.events.filter(
+      (e) => e.status === 'ended' && e.results?.ranking !== RANKING_VERSION
+    );
     if (!missing.length) return;
     const results = new Map();
     for (const event of missing) {

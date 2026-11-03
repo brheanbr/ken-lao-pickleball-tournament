@@ -17,6 +17,7 @@ import {
   createEvent,
   deleteEvent,
   EDIT_ACTIONS,
+  ENDED_ACTIONS,
   endEvent,
   findEvent,
   finishEditing,
@@ -214,8 +215,9 @@ const HANDLERS = {
 
   action: (result, msg, { seed, weights }) => {
     const event = findEvent(result.events, msg.eventId);
-    // Admins can correct a result on any ended event (Super Settings).
-    const correcting = msg.action?.type === 'EDIT_RESULT' && event?.status === 'ended';
+    // Admins can correct a result, or hide Team-ups from the rankings, on any
+    // ended event (Super Settings, Match Results).
+    const correcting = ENDED_ACTIONS.includes(msg.action?.type) && event?.status === 'ended';
     if ((!isWritable(event) && !correcting) || !result.state) {
       return reply(result, error('This event has ended, so it can no longer be changed.'));
     }

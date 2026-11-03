@@ -93,7 +93,7 @@ courts, leaderboard and match history.
   out and marked **Closed**. Its top three are saved with it for the card. An ended event
   never goes live again.
 - **Past event results:** opening an ended event leads with its results: a confetti
-  burst, the top three on a podium (the champion crowned, with a glowing gold ring and
+  burst, the top three places on a podium (tied players share one: "Ana & Ben") (the champion crowned, with a glowing gold ring and
   medals), then 4th–10th highlighted as the **Top 10**, and everyone below in a scrollable
   **Everyone else** list, each with their record, win rate and points. Past event cards'
   **Match Results** button opens it. Players who
@@ -213,8 +213,17 @@ Pushing to `main` deploys automatically through Workers Builds.
   four players' wins, losses and points, the new one goes on, and the leaderboard follows.
   Corrected matches are tagged **Edited** (hover to see the first score). Ended events
   can't be changed; reopen one first.
-- **Leaderboard:** ranked by wins, then point differential (points scored minus points
-  allowed), then name.
+- **Leaderboard:** players with at least 3 games rank above those with fewer (tagged
+  "<3 games"); then by win %, point differential (points scored minus points allowed) and
+  points scored. There are always three medals (1st, 2nd, 3rd): players equal on all of
+  those are in a true tie and share a medal, shown on the podium as "Ana & Ben", and the
+  next group takes the next medal. Below the podium, true ties are listed by name.
+- **Hide Team-ups:** once anyone has played as a Team-up pair, organizers get a **Hide
+  Team-ups** switch on the Leaderboard (and above the podium of an ended event). Turned on,
+  everyone who played at least one match teamed up is left out of the rankings: they're
+  listed greyed out under **Not ranked: Team-up**, and everyone else moves up, including on
+  the past-event card's podium. It can be switched back and forth at any time, even after
+  the event has ended. Viewers see a "Team-ups not ranked" chip while it's on.
 - **Saved progress:** the event is saved on the server, so a refresh or a new visitor
   sees it as it is. **Reset Event** clears everything for everyone.
 

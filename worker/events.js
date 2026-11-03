@@ -1,6 +1,6 @@
 import { SKILL_LEVELS } from '../src/constants/skillLevels.js';
-import { pointDiff, rankPlayers } from '../src/utils/leaderboard.js';
-import { isTakingPart, waitlistOf } from '../src/state/tournamentReducer.js';
+import { podiumPlaces, pointDiff, standings } from '../src/utils/leaderboard.js';
+import { isTakingPart, unrankedIds, waitlistOf } from '../src/state/tournamentReducer.js';
 import { MAX_NICKNAME } from '../src/constants/members.js';
 import { MAX_DESCRIPTION, MAX_PAYMENT_INFO, parseFee } from '../src/utils/eventInfo.js';
 
@@ -79,7 +79,10 @@ export const isWritable = (event) =>
 export const isEditing = (event) => event?.status === 'ended' && Boolean(event.editing);
 
 /** The changes allowed on an event reopened for edits. */
-export const EDIT_ACTIONS = ['EDIT_RESULT', 'SET_SKILL'];
+export const EDIT_ACTIONS = ['EDIT_RESULT', 'SET_SKILL', 'SET_HIDE_TEAM_UPS'];
+
+/** The changes allowed on an ended event even without reopening it. */
+export const ENDED_ACTIONS = ['EDIT_RESULT', 'SET_HIDE_TEAM_UPS'];
 
 /** Visitors can sign up while an event is open for registration or live. */
 export const takesRegistrations = (event) => event?.status === 'open' || event?.status === 'live';
@@ -176,23 +179,34 @@ export function finishEditing(events, id, state) {
   };
 }
 
-export const PODIUM_SIZE = 3;
+/** Bumped when the ranking rule changes, so stored podiums are worked out again. */
+export const RANKING_VERSION = 3;
 
 /**
- * The final results shown on a past event's card: the top three players who
- * played (ranked like the leaderboard), how many took part and how many
- * matches were played. Stored on the event, so the list of events carries it
- * without sending every event's game state.
+ * The final results shown on a past event's card: the medal places of those
+ * who played (ranked like the leaderboard, ties sharing a place, Team-up
+ * players left out when hidden), how many took part and how many matches were
+ * played. Stored on the event, so the list of events carries it without
+ * sending every event's game state.
  */
 export function summarize(state) {
   const players = Object.values(state?.players ?? {});
-  const podium = rankPlayers(players.filter((p) => p.wins + p.losses > 0))
-    .slice(0, PODIUM_SIZE)
-    .map((p) => ({ name: p.name, wins: p.wins, losses: p.losses, diff: pointDiff(p) }));
+  const { ranked } = standings(
+    players.filter((p) => p.wins + p.losses > 0),
+    state ? unrankedIds(state) : new Set()
+  );
+  const podium = podiumPlaces(ranked).map(({ player: p, place }) => ({
+    name: p.name,
+    wins: p.wins,
+    losses: p.losses,
+    diff: pointDiff(p),
+    place,
+  }));
   return {
     podium,
     players: players.filter(isTakingPart).length,
     matches: state?.matchHistory?.length ?? 0,
+    ranking: RANKING_VERSION,
   };
 }
 

@@ -5119,3 +5119,120 @@ button.ghost.person-delete:hover:not(:disabled) {
 .waitlist-list {
   list-style: none;
 }
+
+/* ---------- Ranking ties and Team-ups ---------- */
+/* Players under the games needed to rank above the rest. */
+.few-games {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.leaderboard-caption {
+  margin: 10px 2px 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.status-team-up {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.team-ups-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.hide-team-ups:has(input:checked) {
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-text) 40%, var(--border));
+}
+
+/* Team-up players left out of the rankings: blacked out, below everyone. */
+.unranked-divider td {
+  padding-top: 14px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  background: transparent;
+}
+
+.leaderboard tbody tr.unranked-divider:hover {
+  background: transparent;
+}
+
+.row-unranked td {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.ranking-row-unranked {
+  opacity: 0.45;
+  filter: grayscale(1);
+  animation: none;
+}
+
+.rankings-unranked h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.results-toggle {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+/* A medal shared by tied players: their initials, smaller, and their names
+   joined with "&". */
+.results-avatar-shared,
+.podium-avatar-shared {
+  letter-spacing: -0.02em;
+}
+
+.results-avatar-shared {
+  font-size: clamp(0.85rem, 3vw, 1.05rem);
+}
+
+.podium-avatar-shared {
+  font-size: 0.8em;
+}
+
+/* The past-event card: shared names wrap rather than being cut off. */
+.podium-name-shared {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.results-gold .results-avatar-shared {
+  font-size: clamp(1.1rem, 4.4vw, 1.5rem);
+}
+
+.results-name {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.results-name-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.results-and {
+  color: var(--muted);
+  font-weight: 600;
+}

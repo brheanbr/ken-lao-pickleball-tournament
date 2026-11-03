@@ -178,18 +178,42 @@ describe('results', () => {
   it('keeps the top three who played, ranked like the leaderboard', () => {
     expect(summarize(state)).toEqual({
       podium: [
-        { name: 'P2', wins: 3, losses: 0, diff: 13 },
-        { name: 'P3', wins: 2, losses: 1, diff: 12 },
-        { name: 'P1', wins: 2, losses: 1, diff: 5 },
+        { name: 'P2', wins: 3, losses: 0, diff: 13, place: 0 },
+        { name: 'P3', wins: 2, losses: 1, diff: 12, place: 1 },
+        { name: 'P1', wins: 2, losses: 1, diff: 5, place: 2 },
       ],
       players: 4,
       matches: 3,
+      ranking: 3,
     });
+  });
+
+  it('gives players in a true tie the same place', () => {
+    const tied = {
+      ...state,
+      players: { ...state.players, 1: player('1', 2, 1, 32, 20), 6: player('6', 1, 2, 20, 30) },
+    };
+    expect(summarize(tied).podium.map((p) => [p.name, p.place])).toEqual([
+      ['P2', 0],
+      ['P1', 1],
+      ['P3', 1],
+      ['P6', 2],
+    ]);
+  });
+
+  it('leaves Team-up players off the podium when they are hidden', () => {
+    const teamed = {
+      ...state,
+      matchHistory: [{ playerIds: ['2', '3', '1', '4'], teamUp: [true, false], scores: [11, 5] }],
+    };
+    expect(summarize(teamed).podium.map((p) => p.name)).toEqual(['P2', 'P3', 'P1']);
+    const hidden = { ...teamed, hideTeamUps: true };
+    expect(summarize(hidden).podium.map((p) => p.name)).toEqual(['P1', 'P4']);
   });
 
   it('has an empty podium when nobody played', () => {
     expect(summarize(initialState).podium).toEqual([]);
-    expect(summarize(undefined)).toEqual({ podium: [], players: 0, matches: 0 });
+    expect(summarize(undefined)).toEqual({ podium: [], players: 0, matches: 0, ranking: 3 });
   });
 
   it('are saved when an event ends', () => {
