@@ -5208,8 +5208,8 @@ button.ghost.person-delete:hover:not(:disabled) {
   text-align: center;
 }
 
-/* Saving the results as a picture: everything still, the whole list shown
-   (not scrolled), and the club's name at the bottom. */
+/* Saving the results as a picture: everything still, and the club's name at
+   the bottom. */
 .results-capturing,
 .results-capturing * {
   animation: none !important;
@@ -5224,14 +5224,90 @@ button.ghost.person-delete:hover:not(:disabled) {
   display: none;
 }
 
-.results-capturing .results-head h2 {
-  background-position: 0 0;
+/* The copy drawn for the picture waits off screen. */
+.results-picture {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  pointer-events: none;
 }
 
-.results-capturing .ranking-scroll {
-  max-height: none;
-  overflow: visible;
-  mask-image: none;
+/* The picture always uses the desktop layout: sizes that grow with the screen
+   are set to their full size, and the phone layout below is undone. */
+.results-desktop {
+  padding: 44px 36px 32px;
+}
+
+.results-desktop .results-head h2 {
+  font-size: 3rem;
+}
+
+.results-desktop .results-podium {
+  gap: 16px;
+  margin-top: 40px;
+}
+
+.results-desktop .results-crown {
+  font-size: 2.2rem;
+}
+
+.results-desktop .results-avatar {
+  width: 76px;
+  height: 76px;
+  font-size: 1.4rem;
+}
+
+.results-desktop .results-gold .results-avatar {
+  width: 112px;
+  height: 112px;
+  font-size: 2rem;
+}
+
+.results-desktop .results-avatar-shared {
+  font-size: 1.05rem;
+}
+
+.results-desktop .results-gold .results-avatar-shared {
+  font-size: 1.5rem;
+}
+
+.results-desktop .results-name {
+  font-size: 1.05rem;
+}
+
+.results-desktop .results-gold .results-name {
+  font-size: 1.35rem;
+}
+
+.results-desktop .results-step {
+  height: 64px;
+}
+
+.results-desktop .results-gold .results-step {
+  height: 104px;
+}
+
+.results-desktop .results-bronze .results-step {
+  height: 44px;
+}
+
+.results-desktop .ranking-row {
+  grid-template-columns: 28px 36px minmax(0, 1fr) auto minmax(90px, 140px) 44px;
+  row-gap: 0;
+}
+
+.results-desktop .ranking-row .person-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.results-desktop .ranking-rate,
+.results-desktop .ranking-diff {
+  grid-column: auto;
+}
+
+.results-capturing .results-head h2 {
+  background-position: 0 0;
 }
 
 .results-brand {

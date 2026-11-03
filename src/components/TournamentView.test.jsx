@@ -492,10 +492,17 @@ describe('TournamentView', () => {
       render(<TournamentView state={state} dispatch={() => {}} canEdit={false} event={event} />);
       await user.click(screen.getByRole('button', { name: /Download/ }));
       await waitFor(() => expect(saved).toHaveLength(1));
-      expect(toPng).toHaveBeenCalledWith(screen.getByRole('region', { name: 'Final results' }), expect.objectContaining({ pixelRatio: 2 }));
-      // The button and switches stay out of the picture.
-      const { filter } = toPng.mock.calls[0][1];
-      expect(filter(screen.getByRole('button', { name: /Download/ }).parentElement)).toBe(false);
+      // The picture is a desktop-width copy of the title, podium and Top 10 only.
+      const [picture, options] = toPng.mock.calls[0];
+      expect(options).toMatchObject({ pixelRatio: 2 });
+      expect(picture.className).toContain('results-desktop');
+      expect(picture.style.width).toBe('1000px');
+      expect(picture.textContent).toContain('Year End');
+      expect(picture.textContent).toContain('SKIBIDINKS');
+      expect(picture.querySelector('button')).toBeNull();
+      expect(picture.textContent).not.toContain("Didn't play");
+      // The copy is gone once saved.
+      expect(document.querySelector('.results-picture')).toBeNull();
       expect(saved).toEqual([['year-end-results.png', 'data:image/png;base64,AAAA']]);
       click.mockRestore();
     });

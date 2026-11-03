@@ -96,9 +96,10 @@ courts, leaderboard and match history.
   burst, the top three places on a podium (tied players share one: "Ana & Ben") (the champion crowned, with a glowing gold ring and
   medals), then 4th–10th highlighted as the **Top 10**, and everyone below in a scrollable
   **Everyone else** list, each with their record, win rate and points. Past event cards'
-  **Match Results** button opens it. **⬇ Download** (for everyone) saves the results as a
-  picture (PNG) that looks just like the screen: the podium and the whole list, unscrolled,
-  with the club's name at the bottom, ready to share in a group chat. Players who
+  **Match Results** button opens it. **⬇ Download** (for everyone) saves the podium and Top 10
+  as a picture (PNG) that looks just like the screen, with the club's name at the bottom,
+  ready to share in a group chat. The picture always uses the desktop layout, even when
+  saved from a phone. Players who
   didn't play are listed underneath. Courts, Up Next, On Hold and Match History are folded
   into **Match details** below (open while the event is reopened for edits).
 - **Reopen for edits:** on an ended event, **Reopen for edits** lets admins correct it while
