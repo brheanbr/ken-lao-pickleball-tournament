@@ -1006,7 +1006,8 @@ button.small {
 }
 
 .name-text {
-  min-width: 0;
+  /* Badges never squeeze a name out of sight. */
+  min-width: 3ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -5381,4 +5382,163 @@ button.ghost.person-delete:hover:not(:disabled) {
 .results-and {
   color: var(--muted);
   font-weight: 600;
+}
+
+/* ---------- On Hold: where new players start ---------- */
+.hold-note {
+  margin: -6px 0 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.hold-jump {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--hold);
+}
+
+/* ---------- The owner's list ---------- */
+button.owner-fab {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fde68a, var(--gold));
+  color: #1c1405;
+  font-weight: 800;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 5px var(--gold-soft);
+}
+
+button.owner-fab:hover {
+  filter: brightness(1.05);
+}
+
+.owner-fab > span:first-child {
+  font-size: 1.2rem;
+}
+
+@media (max-width: 560px) {
+  button.owner-fab {
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .owner-fab-label {
+    display: none;
+  }
+}
+
+.owner-list-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.owner-select-all,
+.owner-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.owner-select-all {
+  font-weight: 700;
+}
+
+.owner-select-all input,
+.owner-pick input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--gold);
+}
+
+.owner-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(50vh, 420px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.owner-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.owner-list li.is-in {
+  opacity: 0.55;
+}
+
+.owner-results {
+  margin: 8px 0 4px;
+}
+
+.owner-person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.owner-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.owner-skill,
+.owner-already {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.owner-list-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 8px;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 560px) {
+  .owner-list li.is-in .owner-skill {
+    display: none;
+  }
+}
+
+.owner-summary {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 0.85rem;
+}
+
+.owner-summary-wait {
+  background: var(--gold-soft);
 }

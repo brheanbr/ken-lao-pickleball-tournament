@@ -68,6 +68,11 @@ describe('podiumPlaces', () => {
     ]);
   });
 
+  it('gives no medal to players who have not played yet', () => {
+    expect(places([A(), player('New', 0, 0, 0, 0), player('Also new', 0, 0, 0, 0)])).toEqual([['A', 0]]);
+    expect(places([player('New', 0, 0, 0, 0)])).toEqual([]);
+  });
+
   it('groups the medals silver, gold, bronze, joining shared names with &', () => {
     const groups = podiumGroups(podiumPlaces(rankPlayers([A(), B(), player('E', 3, 1, 40, 30), C()])));
     expect(groups.map((g) => [g.place, joinNames(g.players)])).toEqual([

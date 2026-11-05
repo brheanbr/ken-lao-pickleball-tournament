@@ -101,7 +101,7 @@ export default function TournamentView({
             onAdd={
               onAddPlayer ??
               ((name, details) =>
-                dispatch({ type: 'ADD_PLAYER', player: { id: crypto.randomUUID(), name, skill: details.skill } }))
+                dispatch({ type: 'ADD_PLAYER', hold: true, player: { id: crypto.randomUUID(), name, skill: details.skill } }))
             }
             full={full}
             members={members}
@@ -199,9 +199,19 @@ export default function TournamentView({
           </section>
 
           <section className="panel">
-            <h2>
-              Up Next <span className="count">{queuedPlayers.length}</span>
-            </h2>
+            <div className="panel-head">
+              <h2>
+                Up Next <span className="count">{queuedPlayers.length}</span>
+              </h2>
+              {canPlay && heldPlayers.length > 0 && (
+                <button
+                  className="text-button hold-jump"
+                  onClick={() => document.getElementById('on-hold')?.scrollIntoView({ behavior: 'smooth' })}
+                >
+                  {heldPlayers.length} on hold ↓
+                </button>
+              )}
+            </div>
             {!ended && <ComingUp state={state} partners={partners} />}
             <PlayerQueue
               players={queuedPlayers}
@@ -252,7 +262,7 @@ export default function TournamentView({
 
         {/* Viewers only see the hold list when someone is on it. */}
         {(canPlay || heldPlayers.length > 0) && (
-          <section className="panel">
+          <section className="panel" id="on-hold">
             <h2>
               On Hold <span className="count">{heldPlayers.length}</span>
             </h2>
@@ -261,6 +271,7 @@ export default function TournamentView({
               partnerOf={partnerOf}
               onSetSkill={setSkill}
               onReturn={canPlay ? (playerId) => dispatch({ type: 'RETURN_PLAYER', playerId }) : null}
+              onReturnAll={canPlay ? () => dispatch({ type: 'RETURN_ALL' }) : null}
               onTeamUp={canPlay ? (playerIds) => dispatch({ type: 'TEAM_UP', playerIds }) : null}
               onCancelTeamUp={
                 canPlay ? (playerId) => dispatch({ type: 'CANCEL_TEAM_UP', playerId }) : null

@@ -79,6 +79,10 @@ export function useLiveTournament() {
   const [eventState, setEventState] = useState(null);
   const [status, setStatus] = useState('connecting'); // connecting | live | offline
   const [isOrganizer, setIsOrganizer] = useState(false);
+  // Signed in with the owner passcode: an admin who also has a private list.
+  const [isOwner, setIsOwner] = useState(false);
+  // The owner's private list of member ids, for registering several at once.
+  const [ownerList, setOwnerList] = useState([]);
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -146,6 +150,8 @@ export function useLiveTournament() {
         setAuthPending(false);
         isOrganizerRef.current = msg.ok;
         setIsOrganizer(msg.ok);
+        setIsOwner(Boolean(msg.ok && msg.owner));
+        if (!msg.ok || !msg.owner) setOwnerList([]);
         if (msg.ok) {
           writePin(pinRef.current);
           setAuthError(null);
@@ -165,6 +171,16 @@ export function useLiveTournament() {
       },
       members(msg) {
         setMembers(msg.members);
+      },
+      ownerList(msg) {
+        setOwnerList(msg.memberIds);
+      },
+      registeredMany(msg) {
+        const parts = [];
+        if (msg.added.length) parts.push(`Registered ${msg.added.length} (On Hold)`);
+        if (msg.waitlisted.length) parts.push(`${msg.waitlisted.length} on the waitlist`);
+        if (msg.skipped.length) parts.push(`${msg.skipped.length} already in`);
+        setNotice(parts.join(' · ') || 'No one was registered.');
       },
       nicknameMatches(msg) {
         setNicknameMatches({ query: msg.query, matches: msg.matches });
@@ -221,8 +237,10 @@ export function useLiveTournament() {
         // the connection (and the admin sign-in) is back.
         isOrganizerRef.current = false;
         setIsOrganizer(false);
+        setIsOwner(false);
         setAuthPending(false);
         setMembers([]);
+        setOwnerList([]);
         if (stopped) return;
         setStatus('offline');
         retryTimer = setTimeout(connect, retryMs);
@@ -257,7 +275,9 @@ export function useLiveTournament() {
     // the screen doesn't briefly show admin pages after Log out.
     isOrganizerRef.current = false;
     setIsOrganizer(false);
+    setIsOwner(false);
     setMembers([]);
+    setOwnerList([]);
     send({ type: 'lock' });
   }, [send]);
 
@@ -306,8 +326,12 @@ export function useLiveTournament() {
     addMember: (details, memberType) => send({ type: 'addMember', details, memberType }),
     updateMember: (memberId, changes) => send({ type: 'updateMember', memberId, changes }),
     deleteMember: (memberId) => send({ type: 'deleteMember', memberId }),
+    // The owner's private list, and registering people from it.
+    ownerList,
+    setOwnerList: (memberIds) => send({ type: 'setOwnerList', memberIds }),
+    registerMany: (memberIds) => forCurrent('registerMany', { memberIds }),
     // This device's registration for the current event, if it still exists.
     myRegistration: mine && state?.players[mine.playerId] ? mine : null,
-    organizer: { isOrganizer, authPending, authError, unlock, lock },
+    organizer: { isOrganizer, isOwner, authPending, authError, unlock, lock },
   };
 }

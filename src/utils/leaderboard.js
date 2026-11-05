@@ -38,11 +38,13 @@ export const PODIUM_PLACES = 3;
  * The medal places of a ranked list: `{ player, place }` for everyone whose
  * place is 0 (gold), 1 (silver) or 2 (bronze). Players in a true tie share a
  * place, and the next group takes the next medal, so there are always at
- * most three medals: a tie for 1st gives places 0, 0, 1, 2.
+ * most three medals: a tie for 1st gives places 0, 0, 1, 2. Players who
+ * haven't played yet (listed last) get no medal.
  */
 export function podiumPlaces(ranked) {
   const spots = [];
   for (let i = 0; i < ranked.length; i += 1) {
+    if (ranked[i].wins + ranked[i].losses === 0) break;
     const sameAsAbove = i > 0 && compareStanding(ranked[i - 1], ranked[i]) === 0;
     const place = i === 0 ? 0 : sameAsAbove ? spots[i - 1].place : spots[i - 1].place + 1;
     if (place >= PODIUM_PLACES) break;

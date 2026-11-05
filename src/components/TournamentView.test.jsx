@@ -16,9 +16,11 @@ function LocalEvent({ canEdit = true, initial = initialState }) {
   return <TournamentView state={state} dispatch={dispatch} canEdit={canEdit} />;
 }
 
+// Adds a player, who starts On Hold, then puts them in the queue.
 async function addPlayer(user, name) {
   await user.type(screen.getByLabelText('Player name'), name);
-  await user.click(screen.getByRole('button', { name: 'Add to Queue' }));
+  await user.click(screen.getByRole('button', { name: 'Add Player' }));
+  await user.click(screen.getByRole('button', { name: `Put ${name} back in the queue` }));
 }
 
 describe('TournamentView', () => {
@@ -54,7 +56,7 @@ describe('TournamentView', () => {
     expect(screen.getByText('P2 & P3')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start Match' })).toBeTruthy();
 
-    const queue = screen.getByRole('heading', { name: /Up Next/ }).parentElement;
+    const queue = screen.getByRole('heading', { name: /Up Next/ }).closest('section');
     expect(within(queue).getByText('P4')).toBeTruthy();
     expect(screen.getByText(/Match 1 · Court 1/)).toBeTruthy();
   });
@@ -128,6 +130,25 @@ describe('TournamentView', () => {
     expect(within(leaderboard).getAllByText('Out').length).toBeGreaterThan(0);
   });
 
+  it('starts new players On Hold, for the organizer to put in the queue', async () => {
+    const user = userEvent.setup();
+    render(<LocalEvent />);
+    const onHold = () => screen.getByRole('heading', { name: /On Hold/ }).closest('section');
+    const upNext = () => screen.getByRole('heading', { name: /Up Next/ }).closest('section');
+    for (const name of ['Gwen', 'Frank', 'Kat']) {
+      await user.type(screen.getByLabelText('Player name'), name);
+      await user.click(screen.getByRole('button', { name: 'Add Player' }));
+    }
+    expect(within(onHold()).getByText('Gwen')).toBeTruthy();
+    expect(within(upNext()).getByText('No players waiting.')).toBeTruthy();
+    expect(within(upNext()).getByRole('button', { name: '3 on hold ↓' })).toBeTruthy();
+
+    await user.click(within(onHold()).getByRole('button', { name: 'All back in' }));
+    expect(within(onHold()).getByText('No players on hold.')).toBeTruthy();
+    const names = within(upNext()).getAllByText(/^(Gwen|Frank|Kat)$/).map((e) => e.textContent);
+    expect(names).toEqual(['Gwen', 'Frank', 'Kat']);
+  });
+
   it('holds a player and puts them back in the queue', async () => {
     const user = userEvent.setup();
     render(<LocalEvent />);
@@ -135,7 +156,7 @@ describe('TournamentView', () => {
     await addPlayer(user, 'Frank');
 
     const onHold = () => screen.getByRole('heading', { name: /On Hold/ }).parentElement;
-    const upNext = () => screen.getByRole('heading', { name: /Up Next/ }).parentElement;
+    const upNext = () => screen.getByRole('heading', { name: /Up Next/ }).closest('section');
     expect(within(onHold()).getByText('No players on hold.')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Hold Gwen' }));
@@ -173,7 +194,7 @@ describe('TournamentView', () => {
     await addPlayer(user, 'Gwen');
     await addPlayer(user, 'Frank');
 
-    const panel = (name) => screen.getByRole('heading', { name }).parentElement;
+    const panel = (name) => screen.getByRole('heading', { name }).closest('section');
     const teamUp = async () => {
       await user.click(screen.getByRole('button', { name: /Team up/ }));
       const dialog = screen.getByRole('dialog', { name: 'Team up two players' });

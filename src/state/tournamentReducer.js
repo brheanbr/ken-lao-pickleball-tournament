@@ -188,8 +188,9 @@ function autoStartNext(state, { courtId, finishedAt }) {
 function applyAction(state, action) {
   switch (action.type) {
     case 'ADD_PLAYER': {
+      // `hold`: they start On Hold, and the organizer puts them in the queue.
       const returning = returningPlayer(state, action.player);
-      if (returning) return bringBack(state, returning, action.player);
+      if (returning) return bringBack(state, returning, action.player, action.hold);
 
       const player = {
         ...action.player,
@@ -199,19 +200,14 @@ function applyAction(state, action) {
         pointsAgainst: 0,
         gamesOffset: arrivalTurns(state),
       };
-      return {
-        ...state,
-        players: { ...state.players, [player.id]: player },
-        // Someone on the waitlist waits off the queue until they're moved in.
-        queue: player.waitlisted ? state.queue : [...state.queue, player.id],
-      };
+      return joinWaiting({ ...state, players: { ...state.players, [player.id]: player } }, player, action.hold);
     }
 
     case 'MOVE_TO_WAITLIST':
       return moveToWaitlist(state, action.playerId);
 
     case 'PROMOTE_PLAYER':
-      return promotePlayer(state, action.playerId);
+      return promotePlayer(state, action.playerId, action.hold);
 
     case 'REMOVE_PLAYER': {
       // Only waiting players can be removed; players on court finish first.
@@ -242,6 +238,9 @@ function applyAction(state, action) {
 
     case 'RETURN_PLAYER':
       return returnPlayers(state, withPartner(state, action.playerId));
+
+    case 'RETURN_ALL':
+      return returnAll(state);
 
     case 'SET_SKILL': {
       const player = state.players[action.playerId];
@@ -408,7 +407,7 @@ export function returningPlayer(state, player) {
  * a latecomer, they join the end of the queue level with the players waiting,
  * with no catch-up games.
  */
-function bringBack(state, returning, details) {
+function bringBack(state, returning, details, hold = false) {
   const { id: _newId, ...latest } = details;
   const level = Math.max(arrivalTurns(state), turnsTaken(returning));
   const player = {
@@ -417,12 +416,19 @@ function bringBack(state, returning, details) {
     removed: false,
     gamesOffset: (returning.gamesOffset ?? 0) + level - turnsTaken(returning),
   };
-  return {
-    ...state,
-    players: { ...state.players, [returning.id]: player },
-    // Coming back to a full event puts them on the waitlist.
-    queue: player.waitlisted ? state.queue : [...state.queue, returning.id],
-  };
+  // Coming back to a full event puts them on the waitlist.
+  return joinWaiting({ ...state, players: { ...state.players, [returning.id]: player } }, player, hold);
+}
+
+/**
+ * Where a player who has just joined waits: the waitlist (they're only marked
+ * `waitlisted`), On Hold when `hold` is set, or else the end of the queue.
+ */
+function joinWaiting(state, player, hold) {
+  if (player.waitlisted) return state;
+  return hold
+    ? { ...state, onHold: [...heldIds(state), player.id] }
+    : { ...state, queue: [...state.queue, player.id] };
 }
 
 /**
@@ -446,21 +452,15 @@ function moveToWaitlist(state, playerId) {
 /**
  * Moves someone off the waitlist into the event (the server checks there's a
  * free spot). Like a latecomer, they join the end of Up Next level with the
- * players waiting, with no catch-up games.
+ * players waiting, with no catch-up games; or On Hold, with `hold`.
  */
-function promotePlayer(state, playerId) {
+function promotePlayer(state, playerId, hold = false) {
   const player = state.players[playerId];
   if (!player?.waitlisted || player.removed) return state;
   const level = Math.max(arrivalTurns(state), turnsTaken(player));
   const { waitlisted: _was, ...rest } = player;
-  return {
-    ...state,
-    players: {
-      ...state.players,
-      [playerId]: { ...rest, gamesOffset: (player.gamesOffset ?? 0) + level - turnsTaken(player) },
-    },
-    queue: [...state.queue, playerId],
-  };
+  const promoted = { ...rest, gamesOffset: (player.gamesOffset ?? 0) + level - turnsTaken(player) };
+  return joinWaiting({ ...state, players: { ...state.players, [playerId]: promoted } }, promoted, hold);
 }
 
 function arrivalTurns(state) {
@@ -496,6 +496,19 @@ function returnPlayers(state, ids) {
     queue: [...state.queue, ...ids],
     onHold: heldIds(state).filter((id) => !ids.includes(id)),
   };
+}
+
+/**
+ * Puts everyone on hold back in the queue, in the order they were held, a
+ * Team-up pair together. Each joins level with the players waiting, as with
+ * Back in.
+ */
+function returnAll(state) {
+  let next = state;
+  for (const id of heldIds(state)) {
+    if (heldIds(next).includes(id)) next = returnPlayers(next, withPartner(next, id));
+  }
+  return next;
 }
 
 /**

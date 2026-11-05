@@ -278,7 +278,7 @@ function RankRow({ player, rank, unranked = false }) {
         {isGuest(player) && <MemberBadge type="guest" />}
         {player.removed && <span className="status-badge status-out">Out</span>}
         {unranked && <span className="status-badge status-team-up">Team-up</span>}
-        {!unranked && !isQualified(player) && (
+        {!unranked && !isQualified(player) && player.wins + player.losses > 0 && (
           <span className="few-games" title={`Needs ${MIN_RANKED_GAMES} games to rank above the rest`}>
             &lt;{MIN_RANKED_GAMES} games
           </span>

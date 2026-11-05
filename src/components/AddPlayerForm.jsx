@@ -82,7 +82,7 @@ export default function AddPlayerForm({ onAdd, full = null, members = null, take
         </select>
       )}
       <button type="submit" disabled={Boolean(full) || inEvent || (isNew && !gender)}>
-        Add to Queue
+        Add Player
       </button>
 
       {inEvent && <p className="hint form-note">“{trimmed}” is already in this event.</p>}

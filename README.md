@@ -174,9 +174,30 @@ dashboard applies it to the next matchup; no code change or push is needed.
 
 Pushing to `main` deploys automatically through Workers Builds.
 
+## Owner's list
+
+The app's owner has their own passcode, the `OWNER_PIN` secret (added the same way as
+`ORGANIZER_PIN`; locally, add `OWNER_PIN=…` to `.dev.vars`). Signing in with it gives every
+organizer control, plus a gold **★ My list** button floating on any event that isn't over.
+Only the owner sees it; organizers and visitors never do, and the list is never sent to
+them.
+
+**My list** is the owner's private list of people from Members & Guests. Tick several
+(or **Select all**) and press **Register** to put them all in the event at once, in list
+order. Like every new player they start **On Hold**; if there aren't enough spots, the
+rest join the waitlist (the dialog says how many first). People already in the event are
+greyed out as **Already in**. **Edit list** adds people (search by nickname) or removes
+them with ✕; the list is saved on the server and stays until the owner changes it.
+Deleting a guest from Members & Guests also takes them off the list. Without `OWNER_PIN`
+there's no owner login.
+
 ## How it works
 
-- **Auto queue:** players join the back of the queue with a skill level. Whenever a court
+- **New players start On Hold:** everyone who registers, is added with **Add Player**, comes
+  back after being removed, or is moved in from the waitlist starts in **On Hold**, not the
+  queue. The organizer taps **Back in** when they arrive (or **All back in** for everyone at
+  once); Up Next shows how many are on hold, with a shortcut down to the list.
+- **Auto queue:** players in the queue are matched by skill level. Whenever a court
   is open and at least four players are waiting, the court calls up the next matchup as
   **Next up**. Press **Start Match** once those players are on court.
 - **Strictly fair rotation:** the waiting player with the fewest turns always plays next
@@ -230,7 +251,7 @@ Pushing to `main` deploys automatically through Workers Builds.
 - **Saved progress:** the event is saved on the server, so a refresh or a new visitor
   sees it as it is. **Reset Event** clears everything for everyone.
 
-- **Hold:** taking a break? **Hold** moves a waiting player to the **On Hold** list at the
+- **Hold:** taking a break? **Hold** moves a waiting player back to the **On Hold** list at the
   bottom of the page (searchable by name). They keep all their records but aren't matched. **Back in** returns them
   to the end of the queue, level with the players waiting (like a latecomer, so no catch-up
   games for the matches they missed).

@@ -71,6 +71,7 @@ const EVENT_MESSAGES = new Set([
   'endEvent',
   'backToRegistration',
   'finishEditing',
+  'registerMany',
 ]);
 
 /** The event whose game state a message needs, if any. */
@@ -99,6 +100,11 @@ export function targetEventId(message) {
  * or the signed-in admins need the roster (broadcastMembers). `deletedEventId`
  * names an event whose stored game state should be removed.
  *
+ * `ownerList` is the owner's private list of member ids for registering
+ * several people at once (see registerMany). Only a session signed in with
+ * the owner passcode (`isOwner`) can see or change it; `broadcastOwnerList`
+ * says the owner's connections need it again.
+ *
  * `claims` proves who made each registration: a private key per
  * `<eventId>:<playerId>`, given only to the device that registered (in its
  * `registered` reply) and needed to delete that registration unless signed in
@@ -109,19 +115,31 @@ export function targetEventId(message) {
  * loading every event's game state.
  */
 export function handleMessage(input) {
-  const { message, session, events, members = [], claims = {}, eventId, state, failures } = input;
+  const {
+    message,
+    session,
+    events,
+    members = [],
+    claims = {},
+    ownerList = [],
+    eventId,
+    state,
+    failures,
+  } = input;
   const result = {
     session,
     failures,
     events,
     members,
     claims,
+    ownerList,
     eventId,
     state,
     replies: [],
     broadcastEvents: false,
     broadcastState: false,
     broadcastMembers: false,
+    broadcastOwnerList: false,
     deletedEventId: null,
   };
 
@@ -136,6 +154,9 @@ export function handleMessage(input) {
   if (!handler) return reply(result, error('Unknown message.'));
   if (ADMIN_ONLY.has(msg.type) && !session.isOrganizer) {
     return reply(result, error('Only the admin can do that.'));
+  }
+  if (OWNER_ONLY.has(msg.type) && !session.isOwner) {
+    return reply(result, error('Only the owner can do that.'));
   }
   return countEventStats(handler(result, msg, input));
 }
@@ -185,14 +206,18 @@ const ADMIN_ONLY = new Set([
   'addPlayer',
 ]);
 
+// Only for the app's owner, signed in with the owner passcode.
+const OWNER_ONLY = new Set(['setOwnerList', 'registerMany']);
+
 const HANDLERS = {
-  auth: (result, msg, { pin, now }) => authenticate(result, msg.pin, pin, now),
+  auth: (result, msg, { pin, ownerPin, now }) => authenticate(result, msg.pin, { pin, ownerPin }, now),
 
   lock: (result) => {
     // A signed-out admin can't keep watching a draft.
     const event = findEvent(result.events, result.session.eventId);
     const session = {
       isOrganizer: false,
+      isOwner: false,
       eventId: canView(event, false) ? result.session.eventId : null,
     };
     return reply(
@@ -231,8 +256,10 @@ const HANDLERS = {
     if (msg.action.type === 'ADD_PLAYER' && isFull(result.state, event.capacity)) {
       return reply(result, error(fullMessage(result.state, event.capacity)));
     }
-    // The server always sets the matchmaking inputs; the browser can't.
-    return applyAction(result, { ...msg.action, match: { seed, weights } });
+    // The server always sets the matchmaking inputs; the browser can't. New
+    // players (added, or moved in from the waitlist) start On Hold.
+    const hold = ['ADD_PLAYER', 'PROMOTE_PLAYER'].includes(msg.action.type) ? { hold: true } : {};
+    return applyAction(result, { ...msg.action, ...hold, match: { seed, weights } });
   },
 
   // Visitors register themselves while the event is open for registration
@@ -252,6 +279,48 @@ const HANDLERS = {
       return reply(result, error('This event has ended, so it can no longer be changed.'));
     }
     return joinEvent(result, msg, input, event, { registered: false });
+  },
+
+  // The owner's private list: member ids, in the owner's order. Unknown and
+  // repeated ids are dropped.
+  setOwnerList: (result, msg) => {
+    const known = new Set(result.members.map((m) => m.id));
+    const ids = Array.isArray(msg.memberIds) ? msg.memberIds : [];
+    const ownerList = [...new Set(ids.filter((id) => known.has(id)))];
+    return reply({ ...result, ownerList, broadcastOwnerList: true }, { type: 'ownerList', memberIds: ownerList });
+  },
+
+  // The owner registers several people from their list at once, in order.
+  // Like any new player they start On Hold; once the event is full the rest
+  // join the waitlist. Anyone already in the event, or no longer on the
+  // roster, is skipped.
+  registerMany: (result, msg, input) => {
+    const event = findEvent(result.events, msg.eventId);
+    if (!isWritable(event) || !result.state) {
+      return reply(result, error('This event has ended, so it can no longer be changed.'));
+    }
+    const ids = Array.isArray(msg.memberIds) ? [...new Set(msg.memberIds)] : [];
+    const summary = { added: [], waitlisted: [], skipped: [] };
+    let next = result;
+    for (const id of ids) {
+      const person = next.members.find((m) => m.id === id);
+      if (!person) continue;
+      const taken = validateNickname(next.state, person.name);
+      if (taken.error) {
+        summary.skipped.push({ name: person.name, reason: 'Already in' });
+        continue;
+      }
+      const joined = addToEvent(next, person, event, {
+        id: input.makeId(),
+        now: input.now,
+        seed: input.seed,
+        weights: input.weights,
+        registered: false,
+      });
+      next = joined.result;
+      summary[joined.waitlisted ? 'waitlisted' : 'added'].push(person.name);
+    }
+    return reply(next, { type: 'registeredMany', eventId: msg.eventId, ...summary });
   },
 
   // "Are you …?" suggestions while a visitor types their nickname. Only
@@ -361,7 +430,16 @@ const HANDLERS = {
     changeMembers(result, addPerson(result.members, msg.details, msg.memberType, { id: newId, now })),
   updateMember: (result, msg, { now }) =>
     changeMembers(result, updatePerson(result.members, msg.memberId, msg.changes, now)),
-  deleteMember: (result, msg) => changeMembers(result, deletePerson(result.members, msg.memberId)),
+  deleteMember: (result, msg) => {
+    const changed = changeMembers(result, deletePerson(result.members, msg.memberId));
+    if (changed.members === result.members || !result.ownerList.includes(msg.memberId)) return changed;
+    // Someone deleted from the roster leaves the owner's list too.
+    return {
+      ...changed,
+      ownerList: result.ownerList.filter((id) => id !== msg.memberId),
+      broadcastOwnerList: true,
+    };
+  },
 };
 
 function changeMembers(result, change) {
@@ -400,32 +478,21 @@ function joinEvent(result, msg, { seed, weights, newId, newToken, now }, event, 
     );
     if (added.error) return reply(result, error(added.error));
     ({ members, person } = added);
-  } else if (!person.active) {
-    members = updatePerson(members, person.id, { active: true }, now).members;
   }
 
-  const player = {
+  const joined = addToEvent({ ...result, members }, person, event, {
     id: newId,
-    name: person.name,
-    skill: person.skill,
+    now,
+    seed,
+    weights,
     registered,
-    memberId: person.id,
-    memberType: person.type,
-    // Sign-up order sets the waitlist's priority.
-    registeredAt: new Date(now).toISOString(),
-    ...(full ? { waitlisted: true } : {}),
-  };
-  // Someone removed earlier comes back as the same player, record and all.
-  const playerId = returningPlayer(result.state, player)?.id ?? newId;
-  const next = {
-    ...applyAction(result, { type: 'ADD_PLAYER', player, match: { seed, weights } }),
-    members,
-    broadcastMembers: members !== result.members,
-  };
+  });
+  const next = { ...joined.result, broadcastMembers: joined.result.members !== result.members };
+  const { playerId, player } = joined;
   if (!registered) return next;
   // The private key that lets this device delete its own registration.
   const claim = newToken ?? newId;
-  const waitlist = full ? { waitlisted: true, waitlistPosition: waitlistCount(next.state) } : {};
+  const waitlist = joined.waitlisted ? { waitlisted: true, waitlistPosition: waitlistCount(next.state) } : {};
   return reply(
     { ...next, claims: { ...result.claims, [`${msg.eventId}:${playerId}`]: claim } },
     {
@@ -438,6 +505,41 @@ function joinEvent(result, msg, { seed, weights, newId, newToken, now }, event, 
       ...waitlist,
     }
   );
+}
+
+/**
+ * Puts a person from the roster in an event: as a new player linked to them,
+ * or, if they were removed earlier, as that same player, record and all.
+ * They start On Hold, or on the waitlist once the event is full. A person
+ * marked inactive becomes active again.
+ *
+ * Returns the new result, the player's id, and whether they were waitlisted.
+ */
+function addToEvent(result, person, event, { id, now, seed, weights, registered }) {
+  const full = isFull(result.state, event.capacity);
+  const members = person.active
+    ? result.members
+    : updatePerson(result.members, person.id, { active: true }, now).members;
+  const player = {
+    id,
+    name: person.name,
+    skill: person.skill,
+    registered,
+    memberId: person.id,
+    memberType: person.type,
+    // Sign-up order sets the waitlist's priority.
+    registeredAt: new Date(now).toISOString(),
+    ...(full ? { waitlisted: true } : {}),
+  };
+  const playerId = returningPlayer(result.state, player)?.id ?? id;
+  const next = {
+    // Everyone who signs up or is added starts On Hold; the organizer puts
+    // them in the queue.
+    ...applyAction(result, { type: 'ADD_PLAYER', player, hold: true, match: { seed, weights } }),
+    members,
+    broadcastMembers: result.broadcastMembers || members !== result.members,
+  };
+  return { result: next, playerId, player, waitlisted: full };
 }
 
 function applyAction(result, action) {
@@ -459,8 +561,13 @@ function changeEvents(result, change) {
   return { ...result, events: change.events, broadcastEvents: change.events !== result.events };
 }
 
-function authenticate(result, given, pin, now) {
-  if (!pin) return reply(result, { type: 'auth', ok: false, reason: 'not-configured' });
+/**
+ * Signs in with a passcode: the organizer passcode (`pin`) makes an admin;
+ * the owner passcode (`ownerPin`) makes an admin who is also the owner, with
+ * their private list.
+ */
+function authenticate(result, given, { pin, ownerPin }, now) {
+  if (!pin && !ownerPin) return reply(result, { type: 'auth', ok: false, reason: 'not-configured' });
 
   // A window that has ended starts again from zero.
   let failures = now - result.failures.since >= LOCKOUT_MS ? NO_FAILURES : result.failures;
@@ -468,19 +575,21 @@ function authenticate(result, given, pin, now) {
     return reply({ ...result, failures }, { type: 'auth', ok: false, reason: 'too-many-attempts' });
   }
 
-  if (typeof given === 'string' && safeEqual(given, pin)) {
+  const isOwner = typeof given === 'string' && Boolean(ownerPin) && safeEqual(given, ownerPin);
+  if (isOwner || (typeof given === 'string' && Boolean(pin) && safeEqual(given, pin))) {
     // Signed in: the admin now also sees drafts and the roster.
-    return reply(
-      { ...result, failures, session: { ...result.session, isOrganizer: true } },
-      { type: 'auth', ok: true },
+    const signedIn = reply(
+      { ...result, failures, session: { ...result.session, isOrganizer: true, isOwner } },
+      { type: 'auth', ok: true, owner: isOwner },
       eventsFor(result.events, true),
       { type: 'members', members: result.members }
     );
+    return isOwner ? reply(signedIn, { type: 'ownerList', memberIds: result.ownerList }) : signedIn;
   }
 
   failures = { count: failures.count + 1, since: failures.count === 0 ? now : failures.since };
   return reply(
-    { ...result, failures, session: { ...result.session, isOrganizer: false } },
+    { ...result, failures, session: { ...result.session, isOrganizer: false, isOwner: false } },
     { type: 'auth', ok: false, reason: 'wrong-passcode' }
   );
 }

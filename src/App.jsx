@@ -12,6 +12,7 @@ import MembersPage from './components/MembersPage';
 import SuperSettings from './components/SuperSettings';
 import EventDetails, { EventInfo } from './components/EventDetails';
 import RegistrationModal from './components/RegistrationModal';
+import OwnerQuickAdd from './components/OwnerQuickAdd';
 
 const PROMPTED_KEY = 'skibidinks-register-prompted';
 
@@ -333,6 +334,19 @@ export default function App() {
     );
   }
 
+  // The owner's private list, on events that aren't over.
+  const ownerQuickAdd = organizer.isOwner && ['draft', 'open', 'live'].includes(currentEvent.status) && (
+    <OwnerQuickAdd
+      members={live.members}
+      ownerIds={live.ownerList}
+      players={Object.values(state.players).filter((p) => !p.removed)}
+      capacity={currentEvent.capacity}
+      taking={players.length}
+      onRegister={live.registerMany}
+      onChangeList={live.setOwnerList}
+    />
+  );
+
   return (
     <>
       <TournamentView
@@ -362,6 +376,7 @@ export default function App() {
         }
       />
       {registration}
+      {ownerQuickAdd}
     </>
   );
 }

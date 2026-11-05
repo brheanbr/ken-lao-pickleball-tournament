@@ -10,6 +10,7 @@ import {
 } from './protocol.js';
 
 const PIN = 'secret-123';
+const OWNER_PIN = 'owner-456';
 const DETAILS = { name: 'Friday Open Play', location: 'Court 5', startsAt: '2026-10-30T18:00', capacity: 6 };
 const VIEWER = { isOrganizer: false, eventId: null };
 const ADMIN = { isOrganizer: true, eventId: null };
@@ -24,13 +25,21 @@ function send(message, overrides = {}) {
     eventId: message.eventId ?? null,
     state: null,
     pin: PIN,
+    ownerPin: OWNER_PIN,
     now: 1_000_000,
     failures: NO_FAILURES,
     seed: 1,
     weights: [80, 10, 10],
     newId: 'new-id',
+    makeId: idMaker(),
     ...overrides,
   });
+}
+
+// New ids for registerMany: id-1, id-2, …
+function idMaker() {
+  let n = 0;
+  return () => `id-${(n += 1)}`;
 }
 
 const addPlayer = (id, name = `P${id}`) => ({
@@ -39,6 +48,7 @@ const addPlayer = (id, name = `P${id}`) => ({
 });
 
 /** A game state with `count` players, built through the protocol as the admin. */
+// Adds players, who start On Hold, then puts them all in the queue.
 function stateWith(count, events = [event('e', 'live')]) {
   let state = initialState;
   for (let i = 1; i <= count; i++) {
@@ -47,7 +57,7 @@ function stateWith(count, events = [event('e', 'live')]) {
       { session: ADMIN, events, state }
     ).state;
   }
-  return state;
+  return send({ type: 'action', eventId: 'e', action: { type: 'RETURN_ALL' } }, { session: ADMIN, events, state }).state;
 }
 
 describe('signing in', () => {
@@ -55,11 +65,24 @@ describe('signing in', () => {
     const events = [event('d', 'draft'), event('l', 'live')];
     const result = send({ type: 'auth', pin: PIN }, { events });
     expect(result.session.isOrganizer).toBe(true);
+    expect(result.session.isOwner).toBe(false);
     expect(result.replies).toEqual([
-      { type: 'auth', ok: true },
+      { type: 'auth', ok: true, owner: false },
       { type: 'events', events },
       { type: 'members', members: [] },
     ]);
+  });
+
+  it('signs the owner in as an admin who also gets their private list', () => {
+    const result = send({ type: 'auth', pin: OWNER_PIN }, { ownerList: ['m1'] });
+    expect(result.session).toMatchObject({ isOrganizer: true, isOwner: true });
+    expect(result.replies[0]).toEqual({ type: 'auth', ok: true, owner: true });
+    expect(result.replies).toContainEqual({ type: 'ownerList', memberIds: ['m1'] });
+  });
+
+  it('has no owner login when no owner passcode is set', () => {
+    const result = send({ type: 'auth', pin: OWNER_PIN }, { ownerPin: undefined });
+    expect(result.session.isOrganizer).toBe(false);
   });
 
   it('rejects a wrong passcode and counts the failure', () => {
@@ -70,7 +93,7 @@ describe('signing in', () => {
   });
 
   it('refuses everyone when no passcode is configured', () => {
-    const result = send({ type: 'auth', pin: '' }, { pin: undefined });
+    const result = send({ type: 'auth', pin: '' }, { pin: undefined, ownerPin: undefined });
     expect(result.replies[0]).toMatchObject({ ok: false, reason: 'not-configured' });
   });
 
@@ -88,7 +111,7 @@ describe('signing in', () => {
   it('signing out hides drafts and leaves a draft being watched', () => {
     const events = [event('d', 'draft'), event('l', 'live')];
     const result = send({ type: 'lock' }, { events, session: { isOrganizer: true, eventId: 'd' } });
-    expect(result.session).toEqual({ isOrganizer: false, eventId: null });
+    expect(result.session).toEqual({ isOrganizer: false, isOwner: false, eventId: null });
     expect(result.replies[1]).toEqual({ type: 'events', events: [events[1]] });
   });
 });
@@ -239,12 +262,17 @@ describe('admin changes to an event', () => {
   it('makes matchups with the server seed and weights, ignoring any from the browser', () => {
     const events = [event('e', 'live')];
     let state = initialState;
+    const fromBrowser = { match: { seed: 7, weights: [1, 0, 0] } };
     for (const id of ['1', '2', '3', '4']) {
       state = send(
-        { type: 'action', eventId: 'e', action: { ...addPlayer(id), match: { seed: 7, weights: [1, 0, 0] } } },
+        { type: 'action', eventId: 'e', action: { ...addPlayer(id), ...fromBrowser } },
         { session: ADMIN, events, state, weights: [0, 0, 1] }
       ).state;
     }
+    state = send(
+      { type: 'action', eventId: 'e', action: { type: 'RETURN_ALL', ...fromBrowser } },
+      { session: ADMIN, events, state, weights: [0, 0, 1] }
+    ).state;
     expect(state.courts[0].matchedBy).toBe('fresh');
   });
 });
@@ -309,8 +337,9 @@ describe('registration', () => {
       { events: [event('o', 'open')], state: newEventState }
     );
     expect(result.state.players['new-id']).toMatchObject({ name: 'Gwen', registered: true });
-    // Nobody is put on court before the event starts.
-    expect(result.state.queue).toEqual(['new-id']);
+    // New sign-ups start On Hold, for the organizer to put in the queue.
+    expect(result.state.onHold).toEqual(['new-id']);
+    expect(result.state.queue).toEqual([]);
     expect(result.events[0].signups).toBe(1);
     expect(result.broadcastEvents).toBe(true);
 
@@ -515,10 +544,10 @@ describe('a removed player coming back', () => {
       { type: 'addPlayer', eventId: 'e', nickname: 'Ana Reyes' },
       { session: ADMIN, events: live, state: initialState, members: [ANA], newId: 'p1' }
     ).state;
-    state = send(
-      { type: 'action', eventId: 'e', action: { type: 'REMOVE_PLAYER', playerId: 'p1' } },
-      { session: ADMIN, events: live, state }
-    ).state;
+    for (const action of [{ type: 'RETURN_PLAYER', playerId: 'p1' }, { type: 'REMOVE_PLAYER', playerId: 'p1' }]) {
+      state = send({ type: 'action', eventId: 'e', action }, { session: ADMIN, events: live, state }).state;
+    }
+    expect(state.players.p1.removed).toBe(true);
 
     const result = send(
       { type: 'register', eventId: 'e', nickname: 'ana' + ' reyes' },
@@ -526,6 +555,7 @@ describe('a removed player coming back', () => {
     );
     expect(Object.keys(result.state.players)).toEqual(['p1']);
     expect(result.state.players.p1.removed).toBe(false);
+    expect(result.state.onHold).toEqual(['p1']);
     expect(result.replies).toContainEqual(expect.objectContaining({ type: 'registered', playerId: 'p1' }));
   });
 });
@@ -707,7 +737,93 @@ describe('waitlist', () => {
     expect(moved.events[0]).toMatchObject({ signups: 5, waitlisted: 2 });
     const promoted = act(moved.state, { type: 'PROMOTE_PLAYER', playerId: 'w1' });
     expect(promoted.state.players.w1.waitlisted).toBeUndefined();
-    expect(promoted.state.queue).toContain('w1');
+    // Like any new player, they start On Hold.
+    expect(promoted.state.onHold).toContain('w1');
+    expect(promoted.state.queue).not.toContain('w1');
+  });
+});
+
+describe('new players start On Hold', () => {
+  it('puts players added by the organizer On Hold, until they are put in the queue', () => {
+    const events = [event('e', 'live')];
+    let state = initialState;
+    for (const id of ['1', '2', '3', '4']) {
+      state = send({ type: 'action', eventId: 'e', action: addPlayer(id) }, { session: ADMIN, events, state }).state;
+    }
+    expect(state.onHold).toEqual(['1', '2', '3', '4']);
+    expect(state.courts[0].playerIds).toBeNull();
+
+    state = send({ type: 'action', eventId: 'e', action: { type: 'RETURN_PLAYER', playerId: '3' } }, { session: ADMIN, events, state }).state;
+    expect(state.queue).toEqual(['3']);
+    const all = send({ type: 'action', eventId: 'e', action: { type: 'RETURN_ALL' } }, { session: ADMIN, events, state }).state;
+    expect(all.onHold).toEqual([]);
+    expect(all.courts[0].playerIds).toHaveLength(4);
+  });
+});
+
+describe("the owner's list", () => {
+  const OWNER = { isOrganizer: true, isOwner: true, eventId: null };
+  const person = (id, name, extra = {}) => ({
+    id, name, gender: 'Female', skill: 'Intermediate', type: 'member', active: true, ...extra,
+  });
+  const members = [person('m1', 'Ana'), person('m2', 'Ben', { type: 'guest' }), person('m3', 'Cy', { active: false }), person('m4', 'Dee')];
+
+  it('lets only the owner change their list, keeping known ids in order without repeats', () => {
+    const list = { type: 'setOwnerList', memberIds: ['m3', 'zzz', 'm1', 'm3'] };
+    const result = send(list, { session: OWNER, members });
+    expect(result.ownerList).toEqual(['m3', 'm1']);
+    expect(result.broadcastOwnerList).toBe(true);
+    expect(result.replies).toEqual([{ type: 'ownerList', memberIds: ['m3', 'm1'] }]);
+    for (const session of [ADMIN, VIEWER]) {
+      const refused = send(list, { session, members, ownerList: ['m1'] });
+      expect(refused.ownerList).toEqual(['m1']);
+      expect(refused.replies[0].type).toBe('error');
+    }
+  });
+
+  it('registers everyone picked, in order and On Hold, skipping anyone already in', () => {
+    const events = [event('e', 'live', { capacity: 10 })];
+    let state = send({ type: 'addPlayer', eventId: 'e', nickname: 'Ben' }, { session: ADMIN, events, state: initialState, members }).state;
+    const result = send(
+      { type: 'registerMany', eventId: 'e', memberIds: ['m3', 'm1', 'm2'] },
+      { session: OWNER, events, state, members }
+    );
+    state = result.state;
+    expect(result.replies).toEqual([
+      { type: 'registeredMany', eventId: 'e', added: ['Cy', 'Ana'], waitlisted: [], skipped: [{ name: 'Ben', reason: 'Already in' }] },
+    ]);
+    expect(state.onHold.map((id) => state.players[id].name)).toEqual(['Ben', 'Cy', 'Ana']);
+    expect(state.players['id-2']).toMatchObject({ name: 'Ana', memberId: 'm1', memberType: 'member' });
+    // Cy was inactive on the roster and is active again.
+    expect(result.members.find((m) => m.id === 'm3').active).toBe(true);
+    expect(result.broadcastMembers).toBe(true);
+    expect(result.events[0].signups).toBe(3);
+  });
+
+  it('puts the rest on the waitlist once the event is full', () => {
+    const events = [event('e', 'live', { capacity: 2 })];
+    const result = send(
+      { type: 'registerMany', eventId: 'e', memberIds: ['m1', 'm2', 'm4'] },
+      { session: OWNER, events, state: initialState, members }
+    );
+    expect(result.replies[0]).toMatchObject({ added: ['Ana', 'Ben'], waitlisted: ['Dee'] });
+    expect(result.state.players['id-3'].waitlisted).toBe(true);
+  });
+
+  it('is only for the owner, and not on events that are over', () => {
+    const many = { type: 'registerMany', eventId: 'e', memberIds: ['m1'] };
+    const live = [event('e', 'live')];
+    expect(send(many, { session: ADMIN, events: live, state: initialState, members }).replies[0].message).toMatch(/Only the owner/);
+    const ended = send(many, { session: OWNER, events: [event('e', 'ended')], state: initialState, members });
+    expect(ended.state).toBe(initialState);
+    expect(ended.replies[0].message).toMatch(/ended/);
+  });
+
+  it('drops someone deleted from the roster from the list', () => {
+    const guest = [person('g1', 'Gwen', { type: 'guest' })];
+    const result = send({ type: 'deleteMember', memberId: 'g1' }, { session: ADMIN, members: guest, ownerList: ['g1'] });
+    expect(result.ownerList).toEqual([]);
+    expect(result.broadcastOwnerList).toBe(true);
   });
 });
 

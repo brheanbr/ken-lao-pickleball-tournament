@@ -103,7 +103,7 @@ describe('AddPlayerForm', () => {
   it('is disabled when the event is full', () => {
     render(<AddPlayerForm onAdd={() => {}} full="Event is full (24/24)." />);
     expect(screen.getByText('Event is full (24/24).')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Add to Queue' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Add Player' }).disabled).toBe(true);
   });
 });
 
@@ -130,7 +130,7 @@ describe('AddPlayerForm with the members and guests list', () => {
     const onAdd = vi.fn();
     render(<AddPlayerForm onAdd={onAdd} members={MEMBERS} />);
     await user.type(screen.getByLabelText('Player name'), 'Zed');
-    const button = screen.getByRole('button', { name: 'Add to Queue' });
+    const button = screen.getByRole('button', { name: 'Add Player' });
     expect(button.disabled).toBe(true);
     await user.click(screen.getByLabelText('Other'));
     await user.click(button);
@@ -142,7 +142,7 @@ describe('AddPlayerForm with the members and guests list', () => {
     render(<AddPlayerForm onAdd={() => {}} members={MEMBERS} taken={['Bo Cruz']} />);
     await user.type(screen.getByLabelText('Player name'), 'bo cruz');
     expect(screen.getByText('“bo cruz” is already in this event.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Add to Queue' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Add Player' }).disabled).toBe(true);
   });
 });
 

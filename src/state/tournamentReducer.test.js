@@ -753,3 +753,34 @@ describe('Hide Team-ups', () => {
     expect(unrankedIds(shown).size).toBe(0);
   });
 });
+
+describe('new players starting On Hold', () => {
+  const add = (state, id, extra = {}) =>
+    tournamentReducer(state, { type: 'ADD_PLAYER', hold: true, player: { id, name: `P${id}`, skill: 'Beginner', ...extra } });
+
+  it('puts a player added with hold On Hold, not in the queue', () => {
+    const state = add(add(initialState, '1'), '2');
+    expect(state.onHold).toEqual(['1', '2']);
+    expect(state.queue).toEqual([]);
+    expect(state.courts.every((c) => c.playerIds === null)).toBe(true);
+  });
+
+  it('keeps someone on the waitlist off both lists', () => {
+    const state = add(initialState, '1', { waitlisted: true });
+    expect(state.onHold).toEqual([]);
+    expect(state.queue).toEqual([]);
+  });
+
+  it('puts everyone back in at once, in the order they were held, pairs together', () => {
+    let state = initialState;
+    for (const id of ['1', '2', '3', '4', '5', '6']) state = add(state, id);
+    state = tournamentReducer(state, { type: 'TEAM_UP', playerIds: ['2', '5'] });
+    // A Team-up goes straight to the queue; hold the pair again.
+    state = tournamentReducer(state, { type: 'HOLD_PLAYER', playerId: '2' });
+    const all = tournamentReducer(state, { type: 'RETURN_ALL' });
+    expect(all.onHold).toEqual([]);
+    const waiting = [...all.courts.flatMap((c) => c.playerIds ?? []), ...all.queue];
+    expect(waiting.sort()).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(Object.values(all.players).every((p) => p.gamesOffset === 0)).toBe(true);
+  });
+});

@@ -11,7 +11,7 @@ import {
 import { syncPlayerTypes } from './members.js';
 import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
 
-const VIEWER = { isOrganizer: false, eventId: null };
+const VIEWER = { isOrganizer: false, isOwner: false, eventId: null };
 
 /**
  * Holds every event: the list of events with their details and status, and
@@ -20,8 +20,9 @@ const VIEWER = { isOrganizer: false, eventId: null };
  * watching. Admin changes are applied here and sent on.
  *
  * Storage: `events` (the list), `event:<id>` (each event's game state,
- * loaded only when needed) and `members` (the admins' roster of members and
- * guests, sent to signed-in admins only).
+ * loaded only when needed), `members` (the admins' roster of members and
+ * guests, sent to signed-in admins only) and `ownerList` (the owner's private
+ * list for registering several people at once, sent to the owner only).
  *
  * Uses the hibernation API, so the object can sleep between messages while
  * sockets stay open: idle viewers cost almost nothing.
@@ -38,6 +39,7 @@ export class TournamentRoom extends DurableObject {
       await this.addMissingResults();
       await this.addMissingCounts();
       this.members = (await ctx.storage.get('members')) ?? [];
+      this.ownerList = (await ctx.storage.get('ownerList')) ?? [];
       // Kept apart from game state so it's never broadcast (see protocol.js).
       this.claims = (await ctx.storage.get('claims')) ?? {};
     });
@@ -128,15 +130,18 @@ export class TournamentRoom extends DurableObject {
       events: this.events,
       members: this.members,
       claims: this.claims,
+      ownerList: this.ownerList,
       eventId,
       state,
       pin: this.env.ORGANIZER_PIN,
+      ownerPin: this.env.OWNER_PIN,
       now: Date.now(),
       failures: this.failures,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
       weights: parseWeights(this.env.MATCH_WEIGHTS),
       newId: crypto.randomUUID(),
       newToken: crypto.randomUUID(),
+      makeId: () => crypto.randomUUID(),
     });
 
     this.failures = result.failures;
@@ -152,6 +157,10 @@ export class TournamentRoom extends DurableObject {
     if (result.members !== this.members) {
       this.members = result.members;
       await this.ctx.storage.put('members', this.members);
+    }
+    if (result.ownerList !== this.ownerList) {
+      this.ownerList = result.ownerList;
+      await this.ctx.storage.put('ownerList', this.ownerList);
     }
     if (result.deletedEventId) {
       this.states.delete(result.deletedEventId);
@@ -169,6 +178,7 @@ export class TournamentRoom extends DurableObject {
       this.broadcastMembers();
       await this.syncLiveBadges();
     }
+    if (result.broadcastOwnerList) this.broadcastOwnerList();
   }
 
   // Moving someone between members and guests updates their badge in the
@@ -189,6 +199,14 @@ export class TournamentRoom extends DurableObject {
     const message = { type: 'members', members: this.members };
     for (const socket of this.ctx.getWebSockets()) {
       if ((socket.deserializeAttachment() ?? VIEWER).isOrganizer) send(socket, message);
+    }
+  }
+
+  // The owner's list is private: only connections signed in as the owner get it.
+  broadcastOwnerList() {
+    const message = { type: 'ownerList', memberIds: this.ownerList };
+    for (const socket of this.ctx.getWebSockets()) {
+      if ((socket.deserializeAttachment() ?? VIEWER).isOwner) send(socket, message);
     }
   }
 

@@ -48,7 +48,7 @@ export default function Leaderboard({ players, heldIds = [], unrankedIds = new S
               {isGuest(player) && <MemberBadge type="guest" />}
               <StatusBadge player={player} heldIds={heldIds} />
               {rank === null && <span className="status-badge status-team-up">Team-up</span>}
-              {rank !== null && !isQualified(player) && (
+              {rank !== null && !isQualified(player) && player.wins + player.losses > 0 && (
                 <span className="few-games" title={`Needs ${MIN_RANKED_GAMES} games to rank above the rest`}>
                   &lt;{MIN_RANKED_GAMES} games
                 </span>

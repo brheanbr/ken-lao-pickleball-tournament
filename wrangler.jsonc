@@ -21,5 +21,7 @@
   "keep_vars": true
   // The organizer passcode is the ORGANIZER_PIN secret, set in the Cloudflare
   // dashboard (or .dev.vars locally). It is never stored in the repo.
+  // OWNER_PIN, set the same way, is the owner's passcode: an organizer login
+  // that also gets the owner's private list. Without it there's no owner login.
   // MATCH_WEIGHTS (e.g. "80,10,10") is optional; the code defaults to 80/10/10.
 }

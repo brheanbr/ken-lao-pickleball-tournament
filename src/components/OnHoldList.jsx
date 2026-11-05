@@ -6,14 +6,16 @@ import { optionLabel } from './PlayerName';
 const noPartner = () => null;
 
 /**
- * Players taking a break. They keep their records but aren't matched until
- * they're put back in the queue. Two of them can be teamed up here to play
- * as fixed partners for the rest of the session.
+ * Players taking a break, and everyone who has just signed up or been added:
+ * they start here. They keep their records but aren't matched until they're
+ * put in the queue (one by one, or all with `onReturnAll`). Two of them can be
+ * teamed up here to play as fixed partners for the rest of the session.
  */
 export default function OnHoldList({
   players,
   partnerOf = noPartner,
   onReturn,
+  onReturnAll = null,
   onTeamUp,
   onCancelTeamUp,
   onSetSkill,
@@ -28,6 +30,12 @@ export default function OnHoldList({
 
   return (
     <>
+      {onReturn && (
+        <p className="hold-note">
+          New sign-ups and players you add start here. Tap <strong>Back in</strong> when they
+          arrive to put them in the queue.
+        </p>
+      )}
       {(onTeamUp || players.length > 0) && (
         <div className="list-toolbar">
           {players.length > 0 && (
@@ -39,6 +47,11 @@ export default function OnHoldList({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+          )}
+          {onReturnAll && players.length > 1 && (
+            <button className="ghost small back-in-all" onClick={onReturnAll}>
+              All back in
+            </button>
           )}
           {onTeamUp && (
             <button
