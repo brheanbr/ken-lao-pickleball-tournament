@@ -293,7 +293,7 @@ const HANDLERS = {
     );
   },
 
-  action: (result, msg, { seed, weights }) => {
+  action: (result, msg, { seed, weights, now }) => {
     const event = findEvent(result.events, msg.eventId);
     // Admins can correct a result, or hide Team-ups from the rankings, on any
     // ended event (Super Settings, Match Results).
@@ -313,9 +313,11 @@ const HANDLERS = {
     }
     // The server always sets the matchmaking inputs; the browser can't. New
     // players (added, or moved in from the waitlist) start On Hold. Changes
-    // made by hand record who made them, from how the sender signed in.
+    // made by hand record who made them, from how the sender signed in, and when.
     const hold = ['ADD_PLAYER', 'PROMOTE_PLAYER'].includes(msg.action.type) ? { hold: true } : {};
-    const by = BY_HAND.includes(msg.action.type) ? { by: roleOf(result.session) } : {};
+    const by = BY_HAND.includes(msg.action.type)
+      ? { by: roleOf(result.session), at: new Date(now).toISOString() }
+      : {};
     return applyAction(result, { ...msg.action, ...hold, ...by, match: { seed, weights } });
   },
 

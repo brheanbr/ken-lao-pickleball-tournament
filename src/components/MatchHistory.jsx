@@ -55,6 +55,7 @@ export default function MatchHistory({ matches, guestNames = new Set(), onEdit =
 }
 
 function MatchRow({ match, guestNames, onEdit, showChanges }) {
+  const [viewing, setViewing] = useState(false);
   const [scoreA, scoreB] = match.scores;
   const winnerIndex = scoreA > scoreB ? 0 : 1;
   const teamClass = (index) => (index === winnerIndex ? 'team winner' : 'team');
@@ -67,19 +68,23 @@ function MatchRow({ match, guestNames, onEdit, showChanges }) {
         {match.durationMs != null && (
           <span className="match-duration"> · ⏱ {formatDuration(match.durationMs)}</span>
         )}
+        {/* The owner taps a badge to see what changed (see MatchChanges). */}
         {showChanges && match.matchupChangedBy && (
-          <span className="edited-tag change-tag" title="Players picked by hand instead of by matchmaking">
+          <button className="edited-tag change-tag" onClick={() => setViewing(true)}>
             Matchup changed · {whoChanged(match.matchupChangedBy)}
+          </button>
+        )}
+        {match.originalScores && showChanges && (
+          <button className="edited-tag change-tag" onClick={() => setViewing(true)}>
+            Score edited · {whoChanged(match.editedBy)}
+          </button>
+        )}
+        {match.originalScores && !showChanges && (
+          <span className="edited-tag" title={`First recorded as ${match.originalScores.join(' – ')}`}>
+            Edited
           </span>
         )}
-        {match.originalScores && (
-          <span
-            className={showChanges ? 'edited-tag change-tag' : 'edited-tag'}
-            title={`First recorded as ${match.originalScores.join(' – ')}`}
-          >
-            {showChanges ? `Score edited · ${whoChanged(match.editedBy)}` : 'Edited'}
-          </span>
-        )}
+        {viewing && <MatchChanges match={match} onClose={() => setViewing(false)} />}
         {onEdit && (
           <button
             className="icon-button match-edit"
@@ -124,6 +129,106 @@ function TeamCell({ match, index, className, guestNames }) {
 const toScore = (value) => (value === '' ? NaN : Number(value));
 
 /** Corrects a recorded result; the players' records are updated to match. */
+const lineup = (names) => `${names[0]} & ${names[1]} vs ${names[2]} & ${names[3]}`;
+const score = (scores) => scores.join(' – ');
+const sameScores = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
+
+/** Who made a change and when: "Sub-organizer · 7:42 PM". */
+function ChangeHead({ change }) {
+  return (
+    <p className="change-head">
+      <strong>{ROLE_LABELS[change.by] ?? 'Unknown'}</strong>
+      {change.at && ` · ${formatTime(change.at)}`}
+    </p>
+  );
+}
+
+/**
+ * For the owner: what changed in a match, step by step. Matchups changed by
+ * hand list the players before and after; corrected scores list each edit.
+ * Changes from before details were kept say what's known.
+ */
+function MatchChanges({ match, onClose }) {
+  const matchupChanges = match.matchupChanges ?? [];
+  const scoreEdits = match.scoreEdits ?? [];
+  // Score corrections made before each one was recorded.
+  const earlierEdits = match.originalScores && !sameScores(match.originalScores, scoreEdits[0]?.from);
+
+  return (
+    <ConfirmDialog
+      title={`Changes to match ${match.id}`}
+      confirmLabel="Close"
+      cancelLabel={null}
+      onConfirm={onClose}
+      onCancel={onClose}
+    >
+      <div className="match-changes">
+        {match.matchupChangedBy && (
+          <section aria-label="Matchup changes">
+            <h3>Matchup</h3>
+            {matchupChanges.length === 0 && (
+              <p className="dialog-note">
+                Players picked by hand by {whoChanged(match.matchupChangedBy)}. Who was in the
+                matchup before wasn&apos;t recorded yet.
+              </p>
+            )}
+            {matchupChanges.map((change, i) => {
+              const out = change.from.filter((name) => !change.to.includes(name));
+              const added = change.to.filter((name) => !change.from.includes(name));
+              return (
+                <div className="change-item" key={i}>
+                  <ChangeHead change={change} />
+                  <p>
+                    <span className="change-label">Before</span> {lineup(change.from)}
+                  </p>
+                  <p>
+                    <span className="change-label">After</span> {lineup(change.to)}
+                  </p>
+                  <p className="change-diff">
+                    {out.length || added.length ? (
+                      <>
+                        {out.length > 0 && <span className="change-out">Out: {out.join(', ')}</span>}
+                        {added.length > 0 && <span className="change-in">In: {added.join(', ')}</span>}
+                      </>
+                    ) : (
+                      'Same players, teams rearranged'
+                    )}
+                  </p>
+                </div>
+              );
+            })}
+          </section>
+        )}
+
+        {match.originalScores && (
+          <section aria-label="Score edits">
+            <h3>Score</h3>
+            {earlierEdits && (
+              <p className="dialog-note">
+                First recorded as {score(match.originalScores)}
+                {scoreEdits.length ? '' : `, now ${score(match.scores)}`}. Who corrected it
+                {scoreEdits.length ? ' first' : ''}, and when, wasn&apos;t recorded yet.
+              </p>
+            )}
+            {scoreEdits.map((edit, i) => (
+              <div className="change-item" key={i}>
+                <ChangeHead change={edit} />
+                <p>
+                  {score(edit.from)} <span aria-hidden="true">→</span>
+                  <span className="visually-hidden"> changed to </span> <strong>{score(edit.to)}</strong>
+                </p>
+              </div>
+            ))}
+            <p className="change-teams">
+              {match.teams[0].join(' & ')} vs {match.teams[1].join(' & ')}
+            </p>
+          </section>
+        )}
+      </div>
+    </ConfirmDialog>
+  );
+}
+
 function EditResult({ match, onSave, onCancel }) {
   const [scores, setScores] = useState(match.scores.map(String));
   const [scoreA, scoreB] = scores.map(toScore);

@@ -257,8 +257,10 @@ Passcodes are kept on the server and only sent to the organizer and owner.
   Corrected matches are tagged **Edited** (hover to see the first score). Ended events
   can't be changed; reopen one first. Signed in as the owner, the history also says who
   changed what: **Matchup changed · Sub-organizer** on a match whose players were picked by
-  hand, and **Score edited · Organizer** on a corrected one. The server records who it was
-  from how they signed in. Matchup changes from before this was added weren't kept, and
+  hand, and **Score edited · Organizer** on a corrected one. Tap a badge to see what changed:
+  each matchup change with the players before and after (who went out and who came in),
+  and each score correction with the score before and after, with who did it and when.
+  The server records who it was from how they signed in. Matchup changes from before this was added weren't kept, and
   older score corrections show "unknown".
 - **Leaderboard:** players with at least 3 games rank above those with fewer (tagged
   "<3 games"); then by win %, point differential (points scored minus points allowed) and

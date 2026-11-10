@@ -306,7 +306,7 @@ function applyAction(state, action) {
       return { ...state, hideTeamUps: Boolean(action.on) };
 
     case 'CHANGE_MATCHUP':
-      return changeMatchup(state, action.courtId, action.playerIds, action.by);
+      return changeMatchup(state, action.courtId, action.playerIds, action);
 
     case 'ADD_COURT': {
       // Without a name the court is known by its number, as before.
@@ -367,8 +367,10 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
     startedAt: court.startedAt ?? null,
     finishedAt,
     durationMs: court.startedAt ? Date.parse(finishedAt) - Date.parse(court.startedAt) : null,
-    // A matchup picked by hand keeps who changed it (see withRole).
-    ...(court.matchedBy === 'organizer' ? { matchupChangedBy: court.changedBy ?? [] } : {}),
+    // A matchup picked by hand keeps who changed it (see withRole) and how.
+    ...(court.matchedBy === 'organizer'
+      ? { matchupChangedBy: court.changedBy ?? [], matchupChanges: court.matchupChanges ?? [] }
+      : {}),
   };
 
   // Players who just finished go to the back of the queue.
@@ -578,11 +580,12 @@ function recordTeamResult(players, teamIds, pointsFor, pointsAgainst, sign = 1) 
  * Corrects a recorded result: the old scores come off the players' records
  * and the new ones go on, so wins, losses and points (and the leaderboard)
  * end up as if the right score had been entered. The match keeps its first
- * scores as `originalScores` and is marked with `editedAt`, and `editedBy`
- * says who corrected it (see withRole). Matches recorded
+ * scores as `originalScores` and is marked with `editedAt`; `editedBy` says
+ * who corrected it (see withRole) and `scoreEdits` lists each correction with
+ * the scores before and after. Matches recorded
  * before player ids were kept can't be corrected.
  */
-function editResult(state, { matchId, scores, editedAt, by }) {
+function editResult(state, { matchId, scores, editedAt, by, at }) {
   const [scoreA, scoreB] = scores ?? [];
   const match = state.matchHistory.find((m) => m.id === matchId);
   if (!match?.playerIds || !isValidResult(scoreA, scoreB)) return state;
@@ -601,6 +604,10 @@ function editResult(state, { matchId, scores, editedAt, by }) {
     originalScores: match.originalScores ?? match.scores,
     editedAt: editedAt ?? null,
     editedBy: withRole(match.editedBy, by),
+    scoreEdits: [
+      ...(match.scoreEdits ?? []),
+      { by: by ?? null, at: at ?? editedAt ?? null, from: [oldA, oldB], to: [scoreA, scoreB] },
+    ],
   };
   return {
     ...state,
@@ -614,7 +621,7 @@ function editResult(state, { matchId, scores, editedAt, by }) {
  * the court itself or the queue; anyone bumped off goes to the front of the
  * queue so they don't lose their turn.
  */
-function changeMatchup(state, courtId, playerIds, by) {
+function changeMatchup(state, courtId, playerIds, { by, at }) {
   const court = state.courts.find((c) => c.id === courtId);
   if (!court?.playerIds) return state;
 
@@ -628,12 +635,22 @@ function changeMatchup(state, courtId, playerIds, by) {
   if (!isValid) return state;
 
   const bumped = current.filter((id) => !playerIds.includes(id));
+  // Each change by hand, with the lineups before and after as names in team
+  // order, so match history can show what changed.
+  const names = (ids) => ids.map((id) => state.players[id]?.name ?? '?');
+  const change = { by: by ?? null, at: at ?? null, from: names(current), to: names(playerIds) };
   return {
     ...state,
     queue: [...bumped, ...state.queue.filter((id) => !playerIds.includes(id))],
     courts: state.courts.map((c) =>
       c.id === courtId
-        ? { ...c, playerIds, matchedBy: 'organizer', changedBy: withRole(c.changedBy, by) }
+        ? {
+            ...c,
+            playerIds,
+            matchedBy: 'organizer',
+            changedBy: withRole(c.changedBy, by),
+            matchupChanges: [...(c.matchupChanges ?? []), change],
+          }
         : c
     ),
   };

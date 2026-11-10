@@ -3505,9 +3505,91 @@ button.icon-button.match-edit:hover:not(:disabled) {
   cursor: help;
 }
 
-/* The owner sees who changed a match. */
-.edited-tag.change-tag {
+/* The owner sees who changed a match, and taps to see what changed. */
+button.edited-tag.change-tag {
+  min-height: 0;
+  border: 0;
+  font-family: inherit;
+  line-height: 1.6;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+button.edited-tag.change-tag:hover {
+  text-decoration: underline;
+}
+
+.match-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.match-changes section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.match-changes h3 {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.change-item {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+.change-item p,
+.change-teams {
+  margin: 0;
+}
+
+.change-item p + p {
+  margin-top: 4px;
+}
+
+.change-head {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.change-head strong {
+  color: var(--text);
+}
+
+.change-label {
+  display: inline-block;
+  min-width: 52px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.change-diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.change-out {
+  color: var(--danger);
+}
+
+.change-in {
+  color: var(--success);
+}
+
+.change-teams {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .edit-result {

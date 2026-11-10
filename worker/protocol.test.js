@@ -641,10 +641,17 @@ describe('who changed a match', () => {
     act(ADMIN, { type: 'CHANGE_MATCHUP', courtId: 1, playerIds: [a, b, state.queue[0], state.queue[1]] });
     act(SUB, { type: 'START_MATCH', courtId: 1, startedAt: 'a' });
     act(SUB, { type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' });
+    const [first, second] = state.matchHistory[0].matchupChanges;
     expect(state.matchHistory[0].matchupChangedBy).toEqual(['sub-organizer', 'organizer']);
+    expect(first).toMatchObject({ by: 'sub-organizer', at: new Date(1_000_000).toISOString() });
+    expect(first.to).toEqual(second.from);
+    expect(second.to).toEqual(state.matchHistory[0].teams.flat());
 
     act(OWNER, { type: 'EDIT_RESULT', matchId: 1, scores: [11, 6] });
     expect(state.matchHistory[0].editedBy).toEqual(['owner']);
+    expect(state.matchHistory[0].scoreEdits).toEqual([
+      { by: 'owner', at: new Date(1_000_000).toISOString(), from: [11, 4], to: [11, 6] },
+    ]);
   });
 
   it('leaves matches picked by matchmaking unmarked', () => {
