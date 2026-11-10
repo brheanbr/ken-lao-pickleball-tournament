@@ -70,6 +70,7 @@ describe('signing in', () => {
       { type: 'auth', ok: true, owner: false },
       { type: 'events', events },
       { type: 'members', members: [] },
+      { type: 'subPasscodes', passcodes: {} },
     ]);
   });
 
@@ -111,7 +112,7 @@ describe('signing in', () => {
   it('signing out hides drafts and leaves a draft being watched', () => {
     const events = [event('d', 'draft'), event('l', 'live')];
     const result = send({ type: 'lock' }, { events, session: { isOrganizer: true, eventId: 'd' } });
-    expect(result.session).toEqual({ isOrganizer: false, isOwner: false, eventId: null });
+    expect(result.session).toEqual({ isOrganizer: false, isOwner: false, subEventId: null, eventId: null });
     expect(result.replies[1]).toEqual({ type: 'events', events: [events[1]] });
   });
 });
@@ -824,6 +825,89 @@ describe("the owner's list", () => {
     const result = send({ type: 'deleteMember', memberId: 'g1' }, { session: ADMIN, members: guest, ownerList: ['g1'] });
     expect(result.ownerList).toEqual([]);
     expect(result.broadcastOwnerList).toBe(true);
+  });
+});
+
+describe('sub-organizers', () => {
+  const SUB = 'court-boss';
+  const events = [event('e', 'live'), event('o', 'open'), event('d', 'draft')];
+  const subPasscodes = { e: SUB };
+  const SUB_SESSION = { isOrganizer: true, isOwner: false, subEventId: 'e', eventId: null };
+
+  it('lets the organizer set, change and remove an event’s passcode', () => {
+    const set = send({ type: 'setSubPasscode', eventId: 'o', passcode: ' door-42 ' }, { session: ADMIN, events, subPasscodes });
+    expect(set.subPasscodes).toEqual({ e: SUB, o: 'door-42' });
+    expect(set.broadcastSubPasscodes).toBe(true);
+    expect(set.signOutSubs).toBeNull();
+
+    const changed = send({ type: 'setSubPasscode', eventId: 'e', passcode: 'new-one' }, { session: ADMIN, events, subPasscodes });
+    expect(changed.subPasscodes).toEqual({ e: 'new-one' });
+    expect(changed.signOutSubs).toEqual({ eventId: 'e', reason: 'passcode-changed' });
+
+    const removed = send({ type: 'setSubPasscode', eventId: 'e', passcode: '' }, { session: ADMIN, events, subPasscodes });
+    expect(removed.subPasscodes).toEqual({});
+    expect(removed.signOutSubs).toEqual({ eventId: 'e', reason: 'passcode-changed' });
+  });
+
+  it('refuses passcodes that are too short, or already sign someone in', () => {
+    const tryCode = (passcode) =>
+      send({ type: 'setSubPasscode', eventId: 'o', passcode }, { session: ADMIN, events, subPasscodes }).replies[0]?.message;
+    expect(tryCode('abc')).toMatch(/at least 4/);
+    expect(tryCode(PIN)).toMatch(/already used to sign in/);
+    expect(tryCode(OWNER_PIN)).toMatch(/already used to sign in/);
+    expect(tryCode(SUB)).toMatch(/Another event/);
+  });
+
+  it('is set only by full admins, and not on an event that is over', () => {
+    const msg = { type: 'setSubPasscode', eventId: 'e', passcode: 'abcd' };
+    expect(send(msg, { events, subPasscodes }).replies[0].message).toMatch(/Only the admin/);
+    expect(send(msg, { session: SUB_SESSION, events, subPasscodes }).replies[0].message).toMatch(/main organizer/);
+    const ended = send(msg, { session: ADMIN, events: [event('e', 'ended')] });
+    expect(ended.replies[0].message).toMatch(/isn’t over/);
+  });
+
+  it('signs in with the passcode to see and run only that event', () => {
+    const result = send({ type: 'auth', pin: SUB }, { events, subPasscodes });
+    expect(result.session).toMatchObject({ isOrganizer: true, isOwner: false, subEventId: 'e' });
+    expect(result.replies).toEqual([
+      { type: 'auth', ok: true, owner: false, eventId: 'e' },
+      { type: 'events', events: [events[0]] },
+      { type: 'members', members: [] },
+    ]);
+  });
+
+  it('runs their event, and nothing else', () => {
+    const state = stateWith(4);
+    const run = (msg) => send(msg, { session: SUB_SESSION, events, state, subPasscodes });
+    expect(run({ type: 'action', eventId: 'e', action: { type: 'ADD_COURT' } }).broadcastState).toBe(true);
+    expect(run({ type: 'subscribe', eventId: 'e' }).replies[0].type).toBe('state');
+
+    expect(run({ type: 'subscribe', eventId: 'o' }).replies[0].message).toMatch(/only run the event/);
+    expect(run({ type: 'startEvent', eventId: 'd' }).replies[0].message).toMatch(/only run the event/);
+    for (const type of ['endEvent', 'updateEvent', 'deleteEvent', 'createEvent', 'addMember', 'reopenEvent']) {
+      expect(run({ type, eventId: 'e' }).replies[0].message).toMatch(/main organizer/);
+    }
+    expect(run({ type: 'action', eventId: 'e', action: { type: 'RESET_EVENT' } }).replies[0].message).toMatch(/main organizer/);
+  });
+
+  it('stops working once the event ends', () => {
+    const state = stateWith(4);
+    const ended = send({ type: 'endEvent', eventId: 'e' }, { session: ADMIN, events, state, subPasscodes });
+    expect(ended.events[0].status).toBe('ended');
+    expect(ended.subPasscodes).toEqual({});
+    expect(ended.signOutSubs).toEqual({ eventId: 'e', reason: 'event-ended' });
+
+    const again = send({ type: 'auth', pin: SUB }, { events: ended.events, subPasscodes });
+    expect(again.replies[0]).toEqual({ type: 'auth', ok: false, reason: 'wrong-passcode' });
+    // A session left over from before is refused too.
+    const stale = send({ type: 'action', eventId: 'e', action: { type: 'SET_HIDE_TEAM_UPS', hide: true } }, { session: SUB_SESSION, events: ended.events, state });
+    expect(stale.replies[0].message).toMatch(/no longer works/);
+  });
+
+  it('stops working when the event is deleted', () => {
+    const deleted = send({ type: 'deleteEvent', eventId: 'e' }, { session: ADMIN, events, subPasscodes });
+    expect(deleted.subPasscodes).toEqual({});
+    expect(deleted.signOutSubs).toEqual({ eventId: 'e', reason: 'event-ended' });
   });
 });
 

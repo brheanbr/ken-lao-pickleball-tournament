@@ -484,6 +484,52 @@ describe('EventBar', () => {
   });
 });
 
+describe('sub-organizers', () => {
+  const live = { ...EVENT, id: 'live', name: 'Tonight' };
+
+  it('lets a full admin set, change and remove the event’s sub-organizer passcode', async () => {
+    const user = userEvent.setup();
+    const onSetSubPasscode = vi.fn();
+    const props = { events: [live], currentEvent: live, playerCount: 2, isOrganizer: true, onSetSubPasscode };
+    const { rerender } = render(<EventBar {...props} takenPasscodes={['other-1']} />);
+
+    await user.click(screen.getByRole('button', { name: 'Sub-organizer' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sub-organizer' });
+    const save = within(dialog).getByRole('button', { name: 'Save passcode' });
+    await user.type(within(dialog).getByLabelText('Sub-organizer passcode'), 'abc');
+    expect(within(dialog).getByText(/at least 4/)).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    await user.type(within(dialog).getByLabelText('Sub-organizer passcode'), 'd');
+    expect(save.disabled).toBe(false);
+    await user.clear(within(dialog).getByLabelText('Sub-organizer passcode'));
+    await user.type(within(dialog).getByLabelText('Sub-organizer passcode'), 'other-1');
+    expect(within(dialog).getByText(/Another event/)).toBeTruthy();
+    await user.clear(within(dialog).getByLabelText('Sub-organizer passcode'));
+    await user.type(within(dialog).getByLabelText('Sub-organizer passcode'), ' court-boss ');
+    await user.click(save);
+    expect(onSetSubPasscode).toHaveBeenLastCalledWith('live', 'court-boss');
+
+    rerender(<EventBar {...props} subPasscode="court-boss" />);
+    await user.click(screen.getByRole('button', { name: 'Sub-organizer (passcode set)' }));
+    expect(screen.getByText('court-boss')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(onSetSubPasscode).toHaveBeenLastCalledWith('live', '');
+  });
+
+  it('is not offered on ended events, or to sub-organizers', () => {
+    const { rerender } = render(
+      <EventBar events={[live]} currentEvent={{ ...live, status: 'ended' }} playerCount={2} isOrganizer onSetSubPasscode={() => {}} />
+    );
+    expect(screen.queryByRole('button', { name: /Sub-organizer/ })).toBeNull();
+    rerender(<EventBar events={[live]} currentEvent={live} playerCount={2} isOrganizer isSubOrganizer />);
+    expect(screen.queryByRole('button', { name: /Sub-organizer/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit details' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'End event' })).toBeNull();
+    // They still run the event.
+    expect(screen.getByRole('button', { name: 'Back to registration' })).toBeTruthy();
+  });
+});
+
 describe('EventNav', () => {
   it('goes back to all events', async () => {
     const user = userEvent.setup();
@@ -492,6 +538,11 @@ describe('EventNav', () => {
     expect(screen.getByText('Friday Open Play')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'All events' }));
     expect(onBack).toHaveBeenCalled();
+  });
+
+  it('has no way back for a sub-organizer', () => {
+    render(<EventNav event={EVENT} onBack={null} />);
+    expect(screen.queryByRole('button', { name: 'All events' })).toBeNull();
   });
 });
 

@@ -88,7 +88,7 @@ export default function TournamentView({
         eventStatus={event?.status}
         eventName={event?.name}
         organizer={organizer}
-        onReset={canPlay ? handleReset : null}
+        onReset={canPlay && !organizer?.subEventId ? handleReset : null}
       />
 
       {eventBar}

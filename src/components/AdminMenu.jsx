@@ -70,9 +70,10 @@ const LOGOUT_ICON = icon(<path d="M14 4h3.5A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 
 /**
  * The organizer's hamburger menu: a slide-in drawer with their pages and
  * Log out. The drawer is rendered at the end of the page so a blurred
- * parent bar can't clip it.
+ * parent bar can't clip it. A sub-organizer gets no pages, only Log out
+ * (`isSubOrganizer`).
  */
-export default function AdminMenu({ current, onNavigate, onLogout }) {
+export default function AdminMenu({ current, onNavigate, onLogout, isSubOrganizer = false }) {
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef(null);
   const drawerRef = useRef(null);
@@ -123,7 +124,7 @@ export default function AdminMenu({ current, onNavigate, onLogout }) {
                   <img src="/skibidinks-logo.jpg" alt="" />
                   <span>
                     <strong>SKIBIDINKS</strong>
-                    <span className="menu-drawer-role">Admin</span>
+                    <span className="menu-drawer-role">{isSubOrganizer ? 'Sub-organizer' : 'Admin'}</span>
                   </span>
                 </span>
                 <button className="menu-close" aria-label="Close menu" onClick={close}>
@@ -132,7 +133,7 @@ export default function AdminMenu({ current, onNavigate, onLogout }) {
               </div>
 
               <ul className="menu-items">
-                {ADMIN_PAGES.map((page) => (
+                {(isSubOrganizer ? [] : ADMIN_PAGES).map((page) => (
                   <li key={page.id}>
                     <button
                       className="menu-item"

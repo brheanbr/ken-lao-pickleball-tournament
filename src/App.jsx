@@ -86,7 +86,7 @@ const BANNERS = {
 export default function App() {
   const live = useLiveTournament();
   const { events, currentEvent, state, status, organizer, notice } = live;
-  const { isOrganizer, authPending } = organizer;
+  const { isOrganizer, authPending, subEventId } = organizer;
   const [registerOpen, setRegisterOpen] = useState(false);
   // An event a visitor is signing up for from the landing page, without leaving it.
   const [registerFor, setRegisterFor] = useState(null);
@@ -138,15 +138,18 @@ export default function App() {
     }
   }, [route.page, events, inspectId]);
 
-  // Once a remembered admin sign-in has had its chance: an event that can't be
-  // seen (or no longer exists) leads back to the list of events; organizer
-  // pages are for organizers; and an organizer's home is their Dashboard.
+  // Once a remembered admin sign-in has had its chance: a sub-organizer only
+  // ever sees the event they run; an event that can't be seen (or no longer
+  // exists) leads back to the list of events; organizer pages are for
+  // organizers; and an organizer's home is their Dashboard.
   useEffect(() => {
     if (!events || authPending) return;
-    if (routeId && !routed) redirect(eventsPage);
+    if (subEventId) {
+      if (routeId !== subEventId) window.location.replace(hashFor('event', subEventId));
+    } else if (routeId && !routed) redirect(eventsPage);
     else if (adminOnly && !isOrganizer) redirect('home');
     else if (route.page === 'home' && isOrganizer) redirect('dashboard');
-  }, [route.page, routeId, events, Boolean(routed), authPending, isOrganizer]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [route.page, routeId, events, Boolean(routed), authPending, isOrganizer, subEventId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A newly created event opens straight away.
   useEffect(() => {
@@ -198,6 +201,7 @@ export default function App() {
 
   const menu = isOrganizer && (
     <AdminMenu
+      isSubOrganizer={Boolean(subEventId)}
       current={route.page}
       onNavigate={(page) => navigate(page)}
       onLogout={() => {
@@ -287,6 +291,12 @@ export default function App() {
       playerCount={players.length}
       inPlayCount={state ? state.courts.filter(isPlaying).length : 0}
       isOrganizer={isOrganizer}
+      isSubOrganizer={Boolean(subEventId)}
+      subPasscode={live.subPasscodes[routed.id] ?? null}
+      takenPasscodes={Object.entries(live.subPasscodes)
+        .filter(([id]) => id !== routed.id)
+        .map(([, code]) => code)}
+      onSetSubPasscode={isOrganizer && !subEventId ? live.setSubPasscode : null}
       onUpdate={live.updateEvent}
       onOpenRegistration={live.openRegistration}
       onCloseRegistration={live.closeRegistration}
@@ -300,7 +310,13 @@ export default function App() {
     />
   );
 
-  const nav = <EventNav event={routed} onBack={() => navigate(eventsPage)} menu={menu || null} />;
+  const nav = (
+    <EventNav
+      event={routed}
+      onBack={subEventId ? null : () => navigate(eventsPage)}
+      menu={menu || null}
+    />
+  );
 
   if (!showEvent || !state) {
     return (

@@ -10,6 +10,10 @@ export const MIN_COURTS = 1;
 export const MAX_COURTS = 30;
 export const DEFAULT_COURTS = 2;
 
+// A sub-organizer's passcode for one event, set by the organizer or owner.
+export const MIN_SUB_PASSCODE = 4;
+export const MAX_SUB_PASSCODE = 40;
+
 /** A whole number of courts in range, or NaN. Blank is the default. */
 export function parseCourts(value) {
   if (value === undefined || value === null || String(value).trim() === '') return DEFAULT_COURTS;

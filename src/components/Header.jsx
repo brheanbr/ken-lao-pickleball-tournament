@@ -45,7 +45,7 @@ export default function Header({
         <div className="header-title">
           <p className={`eyebrow eyebrow-${shown}`} role="status">
             {label}
-            {organizer?.isOrganizer && ' · Admin'}
+            {organizer?.isOrganizer && (organizer.subEventId ? ' · Sub-organizer' : ' · Admin')}
           </p>
           <h1>
             SKIBIDINKS <span className="accent">Pickleball</span>

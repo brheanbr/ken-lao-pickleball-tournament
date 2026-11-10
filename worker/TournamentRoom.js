@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { initialState } from '../src/state/tournamentReducer.js';
 import {
   activePlayers,
+  eventsForSession,
   migrateLegacy,
   RANKING_VERSION,
   summarize,
@@ -9,9 +10,20 @@ import {
   waitlistCount,
 } from './events.js';
 import { syncPlayerTypes } from './members.js';
-import { handleMessage, NO_FAILURES, parseWeights, targetEventId } from './protocol.js';
+import {
+  eventsFor,
+  handleMessage,
+  NO_FAILURES,
+  parseWeights,
+  targetEventId,
+  viewerSession,
+} from './protocol.js';
 
-const VIEWER = { isOrganizer: false, isOwner: false, eventId: null };
+const VIEWER = { isOrganizer: false, isOwner: false, subEventId: null, eventId: null };
+
+// Full admins, signed in with the organizer or owner passcode, not a
+// sub-organizer's.
+const isFullAdmin = (session) => session.isOrganizer && !session.subEventId;
 
 /**
  * Holds every event: the list of events with their details and status, and
@@ -21,8 +33,10 @@ const VIEWER = { isOrganizer: false, isOwner: false, eventId: null };
  *
  * Storage: `events` (the list), `event:<id>` (each event's game state,
  * loaded only when needed), `members` (the admins' roster of members and
- * guests, sent to signed-in admins only) and `ownerList` (the owner's private
- * list for registering several people at once, sent to the owner only).
+ * guests, sent to signed-in admins only), `ownerList` (the owner's private
+ * list for registering several people at once, sent to the owner only) and
+ * `subPasscodes` (each event's sub-organizer passcode, sent to full admins
+ * only).
  *
  * Uses the hibernation API, so the object can sleep between messages while
  * sockets stay open: idle viewers cost almost nothing.
@@ -40,6 +54,7 @@ export class TournamentRoom extends DurableObject {
       await this.addMissingCounts();
       this.members = (await ctx.storage.get('members')) ?? [];
       this.ownerList = (await ctx.storage.get('ownerList')) ?? [];
+      this.subPasscodes = (await ctx.storage.get('subPasscodes')) ?? {};
       // Kept apart from game state so it's never broadcast (see protocol.js).
       this.claims = (await ctx.storage.get('claims')) ?? {};
     });
@@ -131,6 +146,7 @@ export class TournamentRoom extends DurableObject {
       members: this.members,
       claims: this.claims,
       ownerList: this.ownerList,
+      subPasscodes: this.subPasscodes,
       eventId,
       state,
       pin: this.env.ORGANIZER_PIN,
@@ -162,6 +178,10 @@ export class TournamentRoom extends DurableObject {
       this.ownerList = result.ownerList;
       await this.ctx.storage.put('ownerList', this.ownerList);
     }
+    if (result.subPasscodes !== this.subPasscodes) {
+      this.subPasscodes = result.subPasscodes;
+      await this.ctx.storage.put('subPasscodes', this.subPasscodes);
+    }
     if (result.deletedEventId) {
       this.states.delete(result.deletedEventId);
       await this.ctx.storage.delete(`event:${result.deletedEventId}`);
@@ -172,6 +192,7 @@ export class TournamentRoom extends DurableObject {
     }
 
     for (const reply of result.replies) ws.send(JSON.stringify(reply));
+    if (result.signOutSubs) this.signOutSubs(result.signOutSubs);
     if (result.broadcastEvents) this.broadcastEvents();
     if (result.broadcastState) this.broadcastState(result.eventId, result.state);
     if (result.broadcastMembers) {
@@ -179,6 +200,28 @@ export class TournamentRoom extends DurableObject {
       await this.syncLiveBadges();
     }
     if (result.broadcastOwnerList) this.broadcastOwnerList();
+    if (result.broadcastSubPasscodes) this.broadcastSubPasscodes();
+  }
+
+  // A sub-organizer passcode that's changed, removed or whose event is over
+  // signs out everyone using it, the sender included.
+  signOutSubs({ eventId, reason }) {
+    for (const socket of this.ctx.getWebSockets()) {
+      const session = socket.deserializeAttachment() ?? VIEWER;
+      if (session.subEventId !== eventId) continue;
+      const viewer = viewerSession(this.events, session);
+      socket.serializeAttachment(viewer);
+      send(socket, { type: 'auth', ok: false, reason });
+      send(socket, eventsFor(this.events, viewer));
+    }
+  }
+
+  // Sub-organizer passcodes go to full admins only, never to sub-organizers.
+  broadcastSubPasscodes() {
+    const message = { type: 'subPasscodes', passcodes: this.subPasscodes };
+    for (const socket of this.ctx.getWebSockets()) {
+      if (isFullAdmin(socket.deserializeAttachment() ?? VIEWER)) send(socket, message);
+    }
   }
 
   // Moving someone between members and guests updates their badge in the
@@ -194,7 +237,8 @@ export class TournamentRoom extends DurableObject {
     this.broadcastState(live.id, synced);
   }
 
-  // The roster has names and genders, so only signed-in admins get it.
+  // The roster has names and genders, so only signed-in admins (sub-organizers
+  // too, to add players) get it.
   broadcastMembers() {
     const message = { type: 'members', members: this.members };
     for (const socket of this.ctx.getWebSockets()) {
@@ -224,7 +268,7 @@ export class TournamentRoom extends DurableObject {
   broadcastEvents() {
     for (const socket of this.ctx.getWebSockets()) {
       const session = socket.deserializeAttachment() ?? VIEWER;
-      const events = visibleEvents(this.events, session.isOrganizer);
+      const events = eventsForSession(this.events, session);
       if (session.eventId && !events.some((e) => e.id === session.eventId)) {
         socket.serializeAttachment({ ...session, eventId: null });
       }

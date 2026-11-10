@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatEventDate, isInFuture } from '../utils/eventDate';
 import ConfirmDialog from './ConfirmDialog';
 import EventForm from './EventForm';
+import SubOrganizer from './SubOrganizer';
 
 const STATUS_LABELS = { draft: 'Draft', open: 'Open for registration', live: 'Live', ended: 'Ended' };
 
@@ -12,6 +13,10 @@ const TAKES_REGISTRATIONS = ['open', 'live'];
  * The open event's details. Admins also edit it, open or close registration,
  * start it, take it back to registration, end it, and reopen an ended event
  * for corrections here; visitors can open registration.
+ *
+ * Full admins also give the event a sub-organizer passcode
+ * (`onSetSubPasscode`). A sub-organizer (`isSubOrganizer`) runs the event but
+ * can't edit its details, end it or reopen it.
  */
 export default function EventBar({
   events,
@@ -19,6 +24,10 @@ export default function EventBar({
   playerCount,
   inPlayCount = 0,
   isOrganizer,
+  isSubOrganizer = false,
+  subPasscode = null,
+  takenPasscodes = [],
+  onSetSubPasscode = null,
   onUpdate,
   onOpenRegistration,
   onCloseRegistration,
@@ -61,9 +70,19 @@ export default function EventBar({
             )}
             {isOrganizer && (
               <>
-                <button className="ghost small" onClick={() => setDialog('edit')}>
-                  Edit details
-                </button>
+                {!isSubOrganizer && (
+                  <button className="ghost small" onClick={() => setDialog('edit')}>
+                    Edit details
+                  </button>
+                )}
+                {onSetSubPasscode && currentEvent.status !== 'ended' && (
+                  <SubOrganizer
+                    event={currentEvent}
+                    passcode={subPasscode}
+                    taken={takenPasscodes}
+                    onSave={(code) => onSetSubPasscode(currentEvent.id, code)}
+                  />
+                )}
                 {onManageRegistrations && currentEvent.status !== 'ended' && (
                   <button className="ghost small" onClick={onManageRegistrations}>
                     Registrations
@@ -89,12 +108,12 @@ export default function EventBar({
                     Back to registration
                   </button>
                 )}
-                {currentEvent.status === 'live' && (
+                {currentEvent.status === 'live' && !isSubOrganizer && (
                   <button className="small end-button" onClick={() => setDialog('end')}>
                     End event
                   </button>
                 )}
-                {currentEvent.status === 'ended' && !currentEvent.editing && (
+                {currentEvent.status === 'ended' && !currentEvent.editing && !isSubOrganizer && (
                   <button className="ghost small" onClick={() => setDialog('reopen')}>
                     Reopen for edits
                   </button>

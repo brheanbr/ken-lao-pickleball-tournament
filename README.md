@@ -191,6 +191,25 @@ them with ✕; the list is saved on the server and stays until the owner changes
 Deleting a guest from Members & Guests also takes them off the list. Without `OWNER_PIN`
 there's no owner login.
 
+## Sub-organizers
+
+The organizer or owner can let someone else run one event. On the event's page, press
+**Sub-organizer**, type a passcode (at least 4 characters) and save it. The button gets a
+dot once a passcode is set, and the dialog shows it so it can be shared, changed or
+removed. It can't be the organizer's or owner's passcode, or another event's.
+
+The sub-organizer signs in with **Admin** like any organizer, using that passcode. They're
+taken straight to their event and see no other events. There they can do what an organizer
+does to run it: add players, manage registrations and the queue, run courts, record
+results, open or close registration, and start the event. They can't end or reset the
+event, edit its details, create or delete events, or open Members and the other
+organizer pages; their menu only has Log out. They get the Members & Guests list so adding
+players works as usual.
+
+The passcode stops working when the event ends (or is deleted), and anyone signed in with
+it is signed out and told why. Changing or removing the passcode signs them out too.
+Passcodes are kept on the server and only sent to the organizer and owner.
+
 ## How it works
 
 - **New players start On Hold:** everyone who registers, is added with **Add Player**, comes

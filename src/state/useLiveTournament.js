@@ -11,6 +11,12 @@ export const AUTH_ERRORS = {
   'not-configured': 'No admin passcode has been set up on the server yet.',
 };
 
+// Why a sub-organizer was signed out without asking.
+const SUB_SIGNED_OUT = {
+  'event-ended': 'The event is over, so your sub-organizer passcode no longer works.',
+  'passcode-changed': 'Your sub-organizer passcode was changed or removed by the organizer.',
+};
+
 // Remembered values are conveniences: if storage is blocked, the admin types
 // the passcode again after a refresh and a visitor's own registration isn't
 // highlighted.
@@ -83,6 +89,10 @@ export function useLiveTournament() {
   const [isOwner, setIsOwner] = useState(false);
   // The owner's private list of member ids, for registering several at once.
   const [ownerList, setOwnerList] = useState([]);
+  // Signed in with an event's sub-organizer passcode: the one event they run.
+  const [subEventId, setSubEventId] = useState(null);
+  // Each event's sub-organizer passcode; only full admins receive them.
+  const [subPasscodes, setSubPasscodes] = useState({});
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -151,7 +161,9 @@ export function useLiveTournament() {
         isOrganizerRef.current = msg.ok;
         setIsOrganizer(msg.ok);
         setIsOwner(Boolean(msg.ok && msg.owner));
+        setSubEventId(msg.ok ? (msg.eventId ?? null) : null);
         if (!msg.ok || !msg.owner) setOwnerList([]);
+        if (!msg.ok || msg.eventId) setSubPasscodes({});
         if (msg.ok) {
           writePin(pinRef.current);
           setAuthError(null);
@@ -159,7 +171,8 @@ export function useLiveTournament() {
           setMembers([]);
           pinRef.current = null;
           writePin(null);
-          if (msg.reason !== 'signed-out') setAuthError(AUTH_ERRORS[msg.reason] ?? null);
+          if (SUB_SIGNED_OUT[msg.reason]) setNotice(SUB_SIGNED_OUT[msg.reason]);
+          else if (msg.reason !== 'signed-out') setAuthError(AUTH_ERRORS[msg.reason] ?? null);
         }
         // Signing in or out changes what can be watched; ask again.
         subscribeCurrent();
@@ -174,6 +187,9 @@ export function useLiveTournament() {
       },
       ownerList(msg) {
         setOwnerList(msg.memberIds);
+      },
+      subPasscodes(msg) {
+        setSubPasscodes(msg.passcodes);
       },
       registeredMany(msg) {
         const parts = [];
@@ -238,9 +254,11 @@ export function useLiveTournament() {
         isOrganizerRef.current = false;
         setIsOrganizer(false);
         setIsOwner(false);
+        setSubEventId(null);
         setAuthPending(false);
         setMembers([]);
         setOwnerList([]);
+        setSubPasscodes({});
         if (stopped) return;
         setStatus('offline');
         retryTimer = setTimeout(connect, retryMs);
@@ -276,8 +294,10 @@ export function useLiveTournament() {
     isOrganizerRef.current = false;
     setIsOrganizer(false);
     setIsOwner(false);
+    setSubEventId(null);
     setMembers([]);
     setOwnerList([]);
+    setSubPasscodes({});
     send({ type: 'lock' });
   }, [send]);
 
@@ -330,8 +350,12 @@ export function useLiveTournament() {
     ownerList,
     setOwnerList: (memberIds) => send({ type: 'setOwnerList', memberIds }),
     registerMany: (memberIds) => forCurrent('registerMany', { memberIds }),
+    // Full admins: each event's sub-organizer passcode, and setting one (an
+    // empty passcode removes it).
+    subPasscodes,
+    setSubPasscode: (eventId, passcode) => send({ type: 'setSubPasscode', eventId, passcode }),
     // This device's registration for the current event, if it still exists.
     myRegistration: mine && state?.players[mine.playerId] ? mine : null,
-    organizer: { isOrganizer, isOwner, authPending, authError, unlock, lock },
+    organizer: { isOrganizer, isOwner, subEventId, authPending, authError, unlock, lock },
   };
 }

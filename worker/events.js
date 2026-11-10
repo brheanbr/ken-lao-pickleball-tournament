@@ -2,7 +2,13 @@ import { SKILL_LEVELS } from '../src/constants/skillLevels.js';
 import { podiumPlaces, pointDiff, standings } from '../src/utils/leaderboard.js';
 import { isTakingPart, unrankedIds, waitlistOf } from '../src/state/tournamentReducer.js';
 import { MAX_NICKNAME } from '../src/constants/members.js';
-import { MAX_DESCRIPTION, MAX_PAYMENT_INFO, parseFee } from '../src/utils/eventInfo.js';
+import {
+  MAX_DESCRIPTION,
+  MAX_PAYMENT_INFO,
+  MAX_SUB_PASSCODE,
+  MIN_SUB_PASSCODE,
+  parseFee,
+} from '../src/utils/eventInfo.js';
 
 /**
  * The rules for events: their details, who can see them, starting and ending
@@ -63,6 +69,36 @@ export function validateDetails(details) {
 /** Admins see every event; everyone else never sees drafts. */
 export function visibleEvents(events, isOrganizer) {
   return isOrganizer ? events : events.filter((e) => e.status !== 'draft');
+}
+
+/**
+ * The events one connection may see: a sub-organizer (`subEventId`) sees only
+ * the event they run; everyone else as in visibleEvents.
+ */
+export const eventsForSession = (events, session) =>
+  session.subEventId
+    ? events.filter((e) => e.id === session.subEventId)
+    : visibleEvents(events, session.isOrganizer);
+
+/**
+ * Checks a sub-organizer passcode for an event: a sensible length, and not
+ * one that already signs someone in (the organizer's, the owner's or another
+ * event's sub-organizer's).
+ */
+export function validateSubPasscode(passcode, { eventId, pin, ownerPin, subPasscodes }) {
+  const code = String(passcode ?? '').trim();
+  if (code.length < MIN_SUB_PASSCODE) {
+    return { error: `Use at least ${MIN_SUB_PASSCODE} characters for the passcode.` };
+  }
+  if (code.length > MAX_SUB_PASSCODE) {
+    return { error: `Keep the passcode under ${MAX_SUB_PASSCODE} characters.` };
+  }
+  if (code === pin || code === ownerPin) {
+    return { error: 'That passcode is already used to sign in. Pick another.' };
+  }
+  const taken = Object.entries(subPasscodes).some(([id, other]) => id !== eventId && other === code);
+  if (taken) return { error: 'Another event already uses that passcode. Pick another.' };
+  return { passcode: code };
 }
 
 export const canView = (event, isOrganizer) =>

@@ -19,6 +19,7 @@ import {
   EDIT_ACTIONS,
   ENDED_ACTIONS,
   endEvent,
+  eventsForSession,
   findEvent,
   finishEditing,
   fullMessage,
@@ -33,7 +34,7 @@ import {
   updateEvent,
   validateDetails,
   validateNickname,
-  visibleEvents,
+  validateSubPasscode,
 } from './events.js';
 import { addPerson, deletePerson, findByName, updatePerson } from './members.js';
 import { matchPeople, MIN_LOOKUP } from '../src/utils/nicknames.js';
@@ -100,6 +101,13 @@ export function targetEventId(message) {
  * or the signed-in admins need the roster (broadcastMembers). `deletedEventId`
  * names an event whose stored game state should be removed.
  *
+ * `subPasscodes` maps an event's id to its sub-organizer passcode, set by
+ * the organizer or owner. Signing in with one makes a sub-organizer
+ * (`session.subEventId`), who can only see and run that event, and only until
+ * it ends: ending or deleting the event removes the passcode, and
+ * `signOutSubs` ({ eventId, reason }) tells the room to sign out everyone
+ * using it. Only full admins get the passcodes (`broadcastSubPasscodes`).
+ *
  * `ownerList` is the owner's private list of member ids for registering
  * several people at once (see registerMany). Only a session signed in with
  * the owner passcode (`isOwner`) can see or change it; `broadcastOwnerList`
@@ -122,6 +130,7 @@ export function handleMessage(input) {
     members = [],
     claims = {},
     ownerList = [],
+    subPasscodes = {},
     eventId,
     state,
     failures,
@@ -133,6 +142,7 @@ export function handleMessage(input) {
     members,
     claims,
     ownerList,
+    subPasscodes,
     eventId,
     state,
     replies: [],
@@ -140,6 +150,8 @@ export function handleMessage(input) {
     broadcastState: false,
     broadcastMembers: false,
     broadcastOwnerList: false,
+    broadcastSubPasscodes: false,
+    signOutSubs: null,
     deletedEventId: null,
   };
 
@@ -157,6 +169,10 @@ export function handleMessage(input) {
   }
   if (OWNER_ONLY.has(msg.type) && !session.isOwner) {
     return reply(result, error('Only the owner can do that.'));
+  }
+  if (session.subEventId) {
+    const refused = subOrganizerRefusal(events, session.subEventId, msg);
+    if (refused) return reply(result, error(refused));
   }
   return countEventStats(handler(result, msg, input));
 }
@@ -204,26 +220,58 @@ const ADMIN_ONLY = new Set([
   'updateMember',
   'deleteMember',
   'addPlayer',
+  'setSubPasscode',
 ]);
 
 // Only for the app's owner, signed in with the owner passcode.
 const OWNER_ONLY = new Set(['setOwnerList', 'registerMany']);
 
+// What a sub-organizer can do: run their one event, from registration until
+// it's ended. Not ending or resetting it, its details, other events, the
+// roster or the passcodes.
+const SUB_ORGANIZER = new Set([
+  'auth',
+  'lock',
+  'subscribe',
+  'lookupNickname',
+  'action',
+  'register',
+  'addPlayer',
+  'unregister',
+  'openRegistration',
+  'closeRegistration',
+  'startEvent',
+  'backToRegistration',
+]);
+// Signing in and out, and suggestions, aren't about an event.
+const NO_EVENT = new Set(['auth', 'lock', 'lookupNickname']);
+
+/** Why a sub-organizer can't send this message, if they can't. */
+function subOrganizerRefusal(events, subEventId, msg) {
+  if (msg.type === 'auth' || msg.type === 'lock') return null;
+  const event = findEvent(events, subEventId);
+  if (!event || event.status === 'ended') {
+    return 'That event is over, so the sub-organizer passcode no longer works.';
+  }
+  // Wiping the whole event is the main organizer's call, like ending it.
+  if (!SUB_ORGANIZER.has(msg.type) || msg.action?.type === 'RESET_EVENT') {
+    return 'Only the main organizer can do that.';
+  }
+  if (!NO_EVENT.has(msg.type) && msg.eventId !== subEventId) {
+    return 'You can only run the event you were given a passcode for.';
+  }
+  return null;
+}
+
 const HANDLERS = {
   auth: (result, msg, { pin, ownerPin, now }) => authenticate(result, msg.pin, { pin, ownerPin }, now),
 
   lock: (result) => {
-    // A signed-out admin can't keep watching a draft.
-    const event = findEvent(result.events, result.session.eventId);
-    const session = {
-      isOrganizer: false,
-      isOwner: false,
-      eventId: canView(event, false) ? result.session.eventId : null,
-    };
+    const session = viewerSession(result.events, result.session);
     return reply(
       { ...result, session },
       { type: 'auth', ok: false, reason: 'signed-out' },
-      eventsFor(result.events, false)
+      eventsFor(result.events, session)
     );
   },
 
@@ -393,12 +441,46 @@ const HANDLERS = {
     const claims = Object.fromEntries(
       Object.entries(result.claims).filter(([key]) => !key.startsWith(prefix))
     );
+    return dropSubPasscode(
+      {
+        ...result,
+        events: change.events,
+        claims,
+        deletedEventId: msg.eventId,
+        broadcastEvents: true,
+      },
+      msg.eventId
+    );
+  },
+
+  // The organizer or owner gives an event a sub-organizer passcode, changes
+  // it or (with no passcode) removes it, while the event isn't over. Anyone
+  // signed in with the old one is signed out.
+  setSubPasscode: (result, msg, { pin, ownerPin }) => {
+    const event = findEvent(result.events, msg.eventId);
+    if (!event || event.status === 'ended') {
+      return reply(result, error('Sub-organizers can only be added to an event that isn’t over.'));
+    }
+    const { [event.id]: old, ...others } = result.subPasscodes;
+    let subPasscodes = others;
+    if (msg.passcode) {
+      const valid = validateSubPasscode(msg.passcode, {
+        eventId: event.id,
+        pin,
+        ownerPin,
+        subPasscodes: result.subPasscodes,
+      });
+      if (valid.error) return reply(result, error(valid.error));
+      if (valid.passcode === old) return result;
+      subPasscodes = { ...others, [event.id]: valid.passcode };
+    } else if (old === undefined) {
+      return result;
+    }
     return {
       ...result,
-      events: change.events,
-      claims,
-      deletedEventId: msg.eventId,
-      broadcastEvents: true,
+      subPasscodes,
+      broadcastSubPasscodes: true,
+      signOutSubs: old === undefined ? null : { eventId: event.id, reason: 'passcode-changed' },
     };
   },
 
@@ -419,9 +501,12 @@ const HANDLERS = {
   },
   // Ending saves the final results with the event (see summarize).
   // Matches still on court are called off (see cancelMatches).
+  // Its sub-organizer passcode stops working (see dropSubPasscode).
   endEvent: (result, msg, { now }) => {
-    const ended = changeEvents(result, endEvent(result.events, msg.eventId, now, result.state));
-    if (ended.events === result.events || !result.state) return ended;
+    let ended = changeEvents(result, endEvent(result.events, msg.eventId, now, result.state));
+    if (ended.events === result.events) return ended;
+    ended = dropSubPasscode(ended, msg.eventId);
+    if (!result.state) return ended;
     const state = cancelMatches(result.state);
     return state === result.state ? ended : { ...ended, state, broadcastState: true };
   },
@@ -441,6 +526,28 @@ const HANDLERS = {
     };
   },
 };
+
+/**
+ * An event that's over (ended or deleted) loses its sub-organizer passcode,
+ * and everyone signed in with it is signed out.
+ */
+function dropSubPasscode(result, eventId) {
+  const signOutSubs = { eventId, reason: 'event-ended' };
+  if (!(eventId in result.subPasscodes)) return { ...result, signOutSubs };
+  const { [eventId]: _old, ...subPasscodes } = result.subPasscodes;
+  return { ...result, subPasscodes, broadcastSubPasscodes: true, signOutSubs };
+}
+
+/** A session signed out: a viewer, who can't keep watching a draft. */
+export function viewerSession(events, session) {
+  const event = findEvent(events, session.eventId);
+  return {
+    isOrganizer: false,
+    isOwner: false,
+    subEventId: null,
+    eventId: canView(event, false) ? session.eventId : null,
+  };
+}
 
 function changeMembers(result, change) {
   if (change.error) return reply(result, error(change.error));
@@ -564,10 +671,14 @@ function changeEvents(result, change) {
 /**
  * Signs in with a passcode: the organizer passcode (`pin`) makes an admin;
  * the owner passcode (`ownerPin`) makes an admin who is also the owner, with
- * their private list.
+ * their private list; an event's sub-organizer passcode makes an admin of
+ * that one event only (`subEventId`), while it isn't over.
  */
 function authenticate(result, given, { pin, ownerPin }, now) {
-  if (!pin && !ownerPin) return reply(result, { type: 'auth', ok: false, reason: 'not-configured' });
+  const hasSubs = Object.keys(result.subPasscodes).length > 0;
+  if (!pin && !ownerPin && !hasSubs) {
+    return reply(result, { type: 'auth', ok: false, reason: 'not-configured' });
+  }
 
   // A window that has ended starts again from zero.
   let failures = now - result.failures.since >= LOCKOUT_MS ? NO_FAILURES : result.failures;
@@ -575,21 +686,40 @@ function authenticate(result, given, { pin, ownerPin }, now) {
     return reply({ ...result, failures }, { type: 'auth', ok: false, reason: 'too-many-attempts' });
   }
 
-  const isOwner = typeof given === 'string' && Boolean(ownerPin) && safeEqual(given, ownerPin);
-  if (isOwner || (typeof given === 'string' && Boolean(pin) && safeEqual(given, pin))) {
-    // Signed in: the admin now also sees drafts and the roster.
+  const matches = (code) => typeof given === 'string' && Boolean(code) && safeEqual(given, code);
+  const isOwner = matches(ownerPin);
+  if (isOwner || matches(pin)) {
+    // Signed in: the admin now also sees drafts, the roster and the
+    // sub-organizer passcodes.
+    const session = { ...result.session, isOrganizer: true, isOwner, subEventId: null };
     const signedIn = reply(
-      { ...result, failures, session: { ...result.session, isOrganizer: true, isOwner } },
+      { ...result, failures, session },
       { type: 'auth', ok: true, owner: isOwner },
-      eventsFor(result.events, true),
-      { type: 'members', members: result.members }
+      eventsFor(result.events, session),
+      { type: 'members', members: result.members },
+      { type: 'subPasscodes', passcodes: result.subPasscodes }
     );
     return isOwner ? reply(signedIn, { type: 'ownerList', memberIds: result.ownerList }) : signedIn;
   }
 
+  const subEventId = Object.keys(result.subPasscodes).find((id) => {
+    const event = findEvent(result.events, id);
+    return event && event.status !== 'ended' && matches(result.subPasscodes[id]);
+  });
+  if (subEventId) {
+    // A sub-organizer sees only their event, and needs the roster to add players.
+    const session = { ...result.session, isOrganizer: true, isOwner: false, subEventId };
+    return reply(
+      { ...result, failures, session },
+      { type: 'auth', ok: true, owner: false, eventId: subEventId },
+      eventsFor(result.events, session),
+      { type: 'members', members: result.members }
+    );
+  }
+
   failures = { count: failures.count + 1, since: failures.count === 0 ? now : failures.since };
   return reply(
-    { ...result, failures, session: { ...result.session, isOrganizer: false, isOwner: false } },
+    { ...result, failures, session: viewerSession(result.events, result.session) },
     { type: 'auth', ok: false, reason: 'wrong-passcode' }
   );
 }
@@ -604,9 +734,9 @@ function safeEqual(a, b) {
 }
 
 /** The events message for one connection, filtered for its role. */
-export const eventsFor = (events, isOrganizer) => ({
+export const eventsFor = (events, session) => ({
   type: 'events',
-  events: visibleEvents(events, isOrganizer),
+  events: eventsForSession(events, session),
 });
 
 const reply = (result, ...messages) => ({ ...result, replies: [...result.replies, ...messages] });
