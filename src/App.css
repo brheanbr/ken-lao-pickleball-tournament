@@ -3505,6 +3505,11 @@ button.icon-button.match-edit:hover:not(:disabled) {
   cursor: help;
 }
 
+/* The owner sees who changed a match. */
+.edited-tag.change-tag {
+  white-space: nowrap;
+}
+
 .edit-result {
   display: flex;
   flex-direction: column;

@@ -226,6 +226,13 @@ const ADMIN_ONLY = new Set([
 // Only for the app's owner, signed in with the owner passcode.
 const OWNER_ONLY = new Set(['setOwnerList', 'registerMany']);
 
+// Changes the owner can later see who made (match history badges).
+const BY_HAND = ['CHANGE_MATCHUP', 'EDIT_RESULT'];
+
+/** How someone is signed in: owner, sub-organizer or organizer. */
+const roleOf = (session) =>
+  session.isOwner ? 'owner' : session.subEventId ? 'sub-organizer' : 'organizer';
+
 // What a sub-organizer can do: run their one event, from registration until
 // it's ended. Not ending or resetting it, its details, other events, the
 // roster or the passcodes.
@@ -305,9 +312,11 @@ const HANDLERS = {
       return reply(result, error(fullMessage(result.state, event.capacity)));
     }
     // The server always sets the matchmaking inputs; the browser can't. New
-    // players (added, or moved in from the waitlist) start On Hold.
+    // players (added, or moved in from the waitlist) start On Hold. Changes
+    // made by hand record who made them, from how the sender signed in.
     const hold = ['ADD_PLAYER', 'PROMOTE_PLAYER'].includes(msg.action.type) ? { hold: true } : {};
-    return applyAction(result, { ...msg.action, ...hold, match: { seed, weights } });
+    const by = BY_HAND.includes(msg.action.type) ? { by: roleOf(result.session) } : {};
+    return applyAction(result, { ...msg.action, ...hold, ...by, match: { seed, weights } });
   },
 
   // Visitors register themselves while the event is open for registration

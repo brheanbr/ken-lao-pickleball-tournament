@@ -259,6 +259,7 @@ export default function App() {
               live.dispatch({ type: 'EDIT_RESULT', matchId, scores, editedAt: new Date().toISOString() })
             }
             onDelete={live.deleteEvent}
+            showChanges={organizer.isOwner}
           />
         ) : undefined}
       </AdminPage>

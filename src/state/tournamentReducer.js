@@ -116,6 +116,11 @@ function openCourt(id, name) {
   return name ? { ...court, name } : court;
 }
 
+// Who changed something by hand (`by`: organizer, sub-organizer or owner),
+// each once, in order. The server stamps `by` on the action from how the
+// sender signed in; without it nothing is added.
+const withRole = (roles = [], by) => (by && !roles.includes(by) ? [...roles, by] : roles);
+
 /** Empties a court, keeping its name. */
 const clearCourt = (court) => openCourt(court.id, court.name);
 
@@ -301,7 +306,7 @@ function applyAction(state, action) {
       return { ...state, hideTeamUps: Boolean(action.on) };
 
     case 'CHANGE_MATCHUP':
-      return changeMatchup(state, action.courtId, action.playerIds);
+      return changeMatchup(state, action.courtId, action.playerIds, action.by);
 
     case 'ADD_COURT': {
       // Without a name the court is known by its number, as before.
@@ -362,6 +367,8 @@ function finishMatch(state, { courtId, scores, finishedAt }) {
     startedAt: court.startedAt ?? null,
     finishedAt,
     durationMs: court.startedAt ? Date.parse(finishedAt) - Date.parse(court.startedAt) : null,
+    // A matchup picked by hand keeps who changed it (see withRole).
+    ...(court.matchedBy === 'organizer' ? { matchupChangedBy: court.changedBy ?? [] } : {}),
   };
 
   // Players who just finished go to the back of the queue.
@@ -571,10 +578,11 @@ function recordTeamResult(players, teamIds, pointsFor, pointsAgainst, sign = 1) 
  * Corrects a recorded result: the old scores come off the players' records
  * and the new ones go on, so wins, losses and points (and the leaderboard)
  * end up as if the right score had been entered. The match keeps its first
- * scores as `originalScores` and is marked with `editedAt`. Matches recorded
+ * scores as `originalScores` and is marked with `editedAt`, and `editedBy`
+ * says who corrected it (see withRole). Matches recorded
  * before player ids were kept can't be corrected.
  */
-function editResult(state, { matchId, scores, editedAt }) {
+function editResult(state, { matchId, scores, editedAt, by }) {
   const [scoreA, scoreB] = scores ?? [];
   const match = state.matchHistory.find((m) => m.id === matchId);
   if (!match?.playerIds || !isValidResult(scoreA, scoreB)) return state;
@@ -592,6 +600,7 @@ function editResult(state, { matchId, scores, editedAt }) {
     scores: [scoreA, scoreB],
     originalScores: match.originalScores ?? match.scores,
     editedAt: editedAt ?? null,
+    editedBy: withRole(match.editedBy, by),
   };
   return {
     ...state,
@@ -605,7 +614,7 @@ function editResult(state, { matchId, scores, editedAt }) {
  * the court itself or the queue; anyone bumped off goes to the front of the
  * queue so they don't lose their turn.
  */
-function changeMatchup(state, courtId, playerIds) {
+function changeMatchup(state, courtId, playerIds, by) {
   const court = state.courts.find((c) => c.id === courtId);
   if (!court?.playerIds) return state;
 
@@ -623,7 +632,9 @@ function changeMatchup(state, courtId, playerIds) {
     ...state,
     queue: [...bumped, ...state.queue.filter((id) => !playerIds.includes(id))],
     courts: state.courts.map((c) =>
-      c.id === courtId ? { ...c, playerIds, matchedBy: 'organizer' } : c
+      c.id === courtId
+        ? { ...c, playerIds, matchedBy: 'organizer', changedBy: withRole(c.changedBy, by) }
+        : c
     ),
   };
 }

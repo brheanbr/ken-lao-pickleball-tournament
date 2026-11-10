@@ -23,7 +23,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
  *
  * `state` is the open event's game state, once it has loaded.
  */
-export default function SuperSettings({ events, openId, state, onToggle, onEditResult, onDelete }) {
+export default function SuperSettings({ events, openId, state, onToggle, onEditResult, onDelete, showChanges = false }) {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [deleting, setDeleting] = useState(null);
@@ -64,6 +64,7 @@ export default function SuperSettings({ events, openId, state, onToggle, onEditR
               state={event.id === openId ? state : null}
               onToggle={() => onToggle(event.id === openId ? null : event.id)}
               onEditResult={onEditResult}
+              showChanges={showChanges}
               onDelete={() => setDeleting(event)}
             />
           ))}
@@ -88,7 +89,7 @@ export default function SuperSettings({ events, openId, state, onToggle, onEditR
   );
 }
 
-function EventRow({ event, open, state, onToggle, onEditResult, onDelete }) {
+function EventRow({ event, open, state, onToggle, onEditResult, onDelete, showChanges }) {
   const bodyId = `ss-${event.id}`;
   const matches = state?.matchHistory.length ?? event.results?.matches;
   const guestNames = new Set(
@@ -142,6 +143,7 @@ function EventRow({ event, open, state, onToggle, onEditResult, onDelete }) {
                   matches={state.matchHistory}
                   guestNames={guestNames}
                   onEdit={onEditResult}
+                  showChanges={showChanges}
                 />
               </section>
 

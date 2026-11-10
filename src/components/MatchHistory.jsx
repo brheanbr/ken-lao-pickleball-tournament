@@ -4,15 +4,23 @@ import { isValidResult } from '../utils/results';
 import ConfirmDialog from './ConfirmDialog';
 import { TeamNames } from './PlayerName';
 
+const ROLE_LABELS = { owner: 'Owner', organizer: 'Organizer', 'sub-organizer': 'Sub-organizer' };
+
+// "Organizer & Sub-organizer"; changes from before this was kept say "unknown".
+const whoChanged = (roles) =>
+  roles?.length ? roles.map((r) => ROLE_LABELS[r] ?? r).join(' & ') : 'unknown';
+
 const formatTime = (iso) =>
   new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /**
  * Finished matches. Matches store names, so `guestNames` (lower case) says
  * which of them to tag Guest. With `onEdit(matchId, scores)` (admins), each
- * match can have its result corrected.
+ * match can have its result corrected. With `showChanges` (the owner), matches
+ * whose players were picked by hand, or whose score was corrected, say who
+ * did it.
  */
-export default function MatchHistory({ matches, guestNames = new Set(), onEdit = null }) {
+export default function MatchHistory({ matches, guestNames = new Set(), onEdit = null, showChanges = false }) {
   const [editing, setEditing] = useState(null);
 
   if (matches.length === 0) {
@@ -27,6 +35,7 @@ export default function MatchHistory({ matches, guestNames = new Set(), onEdit =
           key={match.id}
           match={match}
           guestNames={guestNames}
+          showChanges={showChanges}
           // Matches from before player ids were kept can't be corrected.
           onEdit={onEdit && match.playerIds ? () => setEditing(match) : null}
         />
@@ -45,7 +54,7 @@ export default function MatchHistory({ matches, guestNames = new Set(), onEdit =
   );
 }
 
-function MatchRow({ match, guestNames, onEdit }) {
+function MatchRow({ match, guestNames, onEdit, showChanges }) {
   const [scoreA, scoreB] = match.scores;
   const winnerIndex = scoreA > scoreB ? 0 : 1;
   const teamClass = (index) => (index === winnerIndex ? 'team winner' : 'team');
@@ -58,12 +67,17 @@ function MatchRow({ match, guestNames, onEdit }) {
         {match.durationMs != null && (
           <span className="match-duration"> · ⏱ {formatDuration(match.durationMs)}</span>
         )}
+        {showChanges && match.matchupChangedBy && (
+          <span className="edited-tag change-tag" title="Players picked by hand instead of by matchmaking">
+            Matchup changed · {whoChanged(match.matchupChangedBy)}
+          </span>
+        )}
         {match.originalScores && (
           <span
-            className="edited-tag"
+            className={showChanges ? 'edited-tag change-tag' : 'edited-tag'}
             title={`First recorded as ${match.originalScores.join(' – ')}`}
           >
-            Edited
+            {showChanges ? `Score edited · ${whoChanged(match.editedBy)}` : 'Edited'}
           </span>
         )}
         {onEdit && (

@@ -624,6 +624,42 @@ describe('undoing a start, and correcting an ended event', () => {
   });
 });
 
+describe('who changed a match', () => {
+  const events = [event('e', 'live', { capacity: 20 })];
+  const OWNER = { isOrganizer: true, isOwner: true, eventId: null };
+  const SUB = { isOrganizer: true, isOwner: false, subEventId: 'e', eventId: null };
+
+  it('records who changed a matchup and who corrected a score, from how they signed in', () => {
+    let state = stateWith(6, events);
+    const act = (session, action) => {
+      state = send({ type: 'action', eventId: 'e', action }, { session, events, state, subPasscodes: { e: 'x' } }).state;
+    };
+    act(ADMIN, { type: 'START_PLAY' });
+    const [a, b, c] = state.courts[0].playerIds;
+    // The browser can't claim to be someone else.
+    act(SUB, { type: 'CHANGE_MATCHUP', courtId: 1, playerIds: [a, b, c, state.queue[0]], by: 'owner' });
+    act(ADMIN, { type: 'CHANGE_MATCHUP', courtId: 1, playerIds: [a, b, state.queue[0], state.queue[1]] });
+    act(SUB, { type: 'START_MATCH', courtId: 1, startedAt: 'a' });
+    act(SUB, { type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' });
+    expect(state.matchHistory[0].matchupChangedBy).toEqual(['sub-organizer', 'organizer']);
+
+    act(OWNER, { type: 'EDIT_RESULT', matchId: 1, scores: [11, 6] });
+    expect(state.matchHistory[0].editedBy).toEqual(['owner']);
+  });
+
+  it('leaves matches picked by matchmaking unmarked', () => {
+    let state = stateWith(4, events);
+    const act = (action) => {
+      state = send({ type: 'action', eventId: 'e', action }, { session: ADMIN, events, state }).state;
+    };
+    act({ type: 'START_PLAY' });
+    act({ type: 'START_MATCH', courtId: 1, startedAt: 'a' });
+    act({ type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' });
+    expect(state.matchHistory[0]).not.toHaveProperty('matchupChangedBy');
+    expect(state.matchHistory[0]).not.toHaveProperty('editedBy');
+  });
+});
+
 describe('Hide Team-ups', () => {
   it('lets admins hide Team-up players from an ended event\'s podium and show them again', () => {
     const live = [event('e', 'live', { capacity: 20 })];

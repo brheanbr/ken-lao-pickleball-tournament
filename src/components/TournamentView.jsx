@@ -250,6 +250,7 @@ export default function TournamentView({
             <MatchHistory
               matches={state.matchHistory}
               guestNames={guestNames}
+              showChanges={Boolean(organizer?.isOwner)}
               onEdit={
                 canEdit
                   ? (matchId, scores) =>

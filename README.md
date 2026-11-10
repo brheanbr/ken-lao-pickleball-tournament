@@ -255,7 +255,11 @@ Passcodes are kept on the server and only sent to the organizer and owner.
   fix a wrongly entered result with the ✎ button on a match: the old score comes off the
   four players' wins, losses and points, the new one goes on, and the leaderboard follows.
   Corrected matches are tagged **Edited** (hover to see the first score). Ended events
-  can't be changed; reopen one first.
+  can't be changed; reopen one first. Signed in as the owner, the history also says who
+  changed what: **Matchup changed · Sub-organizer** on a match whose players were picked by
+  hand, and **Score edited · Organizer** on a corrected one. The server records who it was
+  from how they signed in. Matchup changes from before this was added weren't kept, and
+  older score corrections show "unknown".
 - **Leaderboard:** players with at least 3 games rank above those with fewer (tagged
   "<3 games"); then by win %, point differential (points scored minus points allowed) and
   points scored. There are always three medals (1st, 2nd, 3rd): players equal on all of
