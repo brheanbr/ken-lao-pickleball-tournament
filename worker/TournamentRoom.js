@@ -10,6 +10,7 @@ import {
   waitlistCount,
 } from './events.js';
 import { syncPlayerTypes } from './members.js';
+import { rankingOf } from '../src/utils/leaderboard.js';
 import {
   eventsFor,
   handleMessage,
@@ -87,7 +88,7 @@ export class TournamentRoom extends DurableObject {
     if (!missing.length) return;
     const results = new Map();
     for (const event of missing) {
-      results.set(event.id, summarize(await this.ctx.storage.get(`event:${event.id}`)));
+      results.set(event.id, summarize(await this.ctx.storage.get(`event:${event.id}`), rankingOf(event)));
     }
     this.events = this.events.map((e) =>
       results.has(e.id) ? { ...e, results: results.get(e.id) } : e

@@ -1,5 +1,5 @@
 import { gamesPlayed } from '../utils/matchmaking';
-import { isQualified, MIN_RANKED_GAMES, podiumPlaces, pointDiff, standings, winRate } from '../utils/leaderboard';
+import { needsGames, podiumPlaces, pointDiff, rankingCaption, standings, winRate } from '../utils/leaderboard';
 import SkillBadge from './SkillBadge';
 import MemberBadge from './MemberBadge';
 import { isGuest } from './PlayerName';
@@ -23,14 +23,15 @@ function StatusBadge({ player, heldIds }) {
  * Players by standing (see rankPlayers). Medals go to the top three places;
  * players in a true tie share one. `unrankedIds` (Team-up players, when the
  * organizer hides them) are listed greyed out below, without a place.
+ * `ranking` is the event's settings (see rankingOf).
  */
-export default function Leaderboard({ players, heldIds = [], unrankedIds = new Set() }) {
+export default function Leaderboard({ players, heldIds = [], unrankedIds = new Set(), ranking = {} }) {
   if (players.length === 0) {
     return <p className="empty">Add players to see the rankings.</p>;
   }
 
-  const { ranked, excluded } = standings(players, unrankedIds);
-  const medals = new Map(podiumPlaces(ranked).map((spot) => [spot.player.id, spot]));
+  const { ranked, excluded, min, options } = standings(players, unrankedIds, ranking);
+  const medals = new Map(podiumPlaces(ranked, options).map((spot) => [spot.player.id, spot]));
   const row = (player, rank) => {
     const isMarked = player.removed || heldIds.includes(player.id);
     const medal = medals.get(player.id);
@@ -48,9 +49,9 @@ export default function Leaderboard({ players, heldIds = [], unrankedIds = new S
               {isGuest(player) && <MemberBadge type="guest" />}
               <StatusBadge player={player} heldIds={heldIds} />
               {rank === null && <span className="status-badge status-team-up">Team-up</span>}
-              {rank !== null && !isQualified(player) && player.wins + player.losses > 0 && (
-                <span className="few-games" title={`Needs ${MIN_RANKED_GAMES} games to rank above the rest`}>
-                  &lt;{MIN_RANKED_GAMES} games
+              {rank !== null && needsGames(player, options) && (
+                <span className="few-games" title={`Needs ${min} games to rank above the rest`}>
+                  &lt;{min} games
                 </span>
               )}
             </span>
@@ -103,10 +104,7 @@ export default function Leaderboard({ players, heldIds = [], unrankedIds = new S
           </tbody>
         </table>
       </div>
-      <p className="leaderboard-caption">
-        Ranked by win %, then point difference, then points scored. Players need{' '}
-        {MIN_RANKED_GAMES} games to rank above the rest.
-      </p>
+      <p className="leaderboard-caption">{rankingCaption(ranking, min)}</p>
     </>
   );
 }

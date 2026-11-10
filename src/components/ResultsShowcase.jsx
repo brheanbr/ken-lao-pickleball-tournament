@@ -4,8 +4,7 @@ import { toPng } from 'html-to-image';
 import { formatEventDate } from '../utils/eventDate';
 import { initials } from '../utils/initials';
 import {
-  isQualified,
-  MIN_RANKED_GAMES,
+  needsGames,
   podiumGroups,
   podiumPlaces,
   pointDiff,
@@ -44,6 +43,7 @@ const PICTURE_WIDTH = 1000;
  *
  * `unrankedIds` (Team-up players, when hidden) are listed greyed out at the
  * end. `hideTeamUps` and `onHideTeamUps` drive the organizer's switch.
+ * `ranking` is the event's settings (see rankingOf).
  */
 export default function ResultsShowcase({
   event,
@@ -53,10 +53,11 @@ export default function ResultsShowcase({
   hideTeamUps = false,
   onHideTeamUps = null,
   showTeamUpsToggle = false,
+  ranking = {},
 }) {
-  const { ranked, excluded } = standings(players.filter(played), unrankedIds);
-  const medalled = podiumPlaces(ranked).length;
-  const podium = podiumGroups(podiumPlaces(ranked));
+  const { ranked, excluded, options } = standings(players.filter(played), unrankedIds, ranking);
+  const medalled = podiumPlaces(ranked, options).length;
+  const podium = podiumGroups(podiumPlaces(ranked, options));
   const topTen = ranked.slice(medalled, Math.max(HIGHLIGHTED, medalled));
   const others = ranked.slice(medalled + topTen.length);
   const firstOther = medalled + topTen.length + 1;
@@ -123,7 +124,7 @@ export default function ResultsShowcase({
           <h3>Top 10</h3>
           <ol className="ranking-list ranking-top" start={medalled + 1} aria-label={`${medalled + 1}th to ${firstOther - 1}th`}>
             {topTen.map((player, i) => (
-              <RankRow key={player.id} player={player} rank={i + medalled + 1} />
+              <RankRow key={player.id} player={player} rank={i + medalled + 1} options={options} />
             ))}
           </ol>
         </div>
@@ -167,7 +168,7 @@ export default function ResultsShowcase({
             tabIndex={0}
           >
             {others.map((player, i) => (
-              <RankRow key={player.id} player={player} rank={i + firstOther} />
+              <RankRow key={player.id} player={player} rank={i + firstOther} options={options} />
             ))}
           </ol>
         </div>
@@ -266,7 +267,7 @@ function PodiumSpot({ group }) {
   );
 }
 
-function RankRow({ player, rank, unranked = false }) {
+function RankRow({ player, rank, unranked = false, options }) {
   return (
     <li className={unranked ? 'ranking-row ranking-row-unranked' : 'ranking-row'}>
       <span className="ranking-rank">{rank}</span>
@@ -278,9 +279,9 @@ function RankRow({ player, rank, unranked = false }) {
         {isGuest(player) && <MemberBadge type="guest" />}
         {player.removed && <span className="status-badge status-out">Out</span>}
         {unranked && <span className="status-badge status-team-up">Team-up</span>}
-        {!unranked && !isQualified(player) && player.wins + player.losses > 0 && (
-          <span className="few-games" title={`Needs ${MIN_RANKED_GAMES} games to rank above the rest`}>
-            &lt;{MIN_RANKED_GAMES} games
+        {!unranked && needsGames(player, options) && (
+          <span className="few-games" title={`Needs ${options.min} games to rank above the rest`}>
+            &lt;{options.min} games
           </span>
         )}
       </span>

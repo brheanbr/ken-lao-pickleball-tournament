@@ -1,5 +1,6 @@
 import { isPlaying, isTakingPart, teamUpPlayerIds, unrankedIds } from '../state/tournamentReducer';
 import { buildPartners } from '../utils/matchmaking';
+import { rankingOf } from '../utils/leaderboard';
 import Header from './Header';
 import AddPlayerForm from './AddPlayerForm';
 import PlayerQueue from './PlayerQueue';
@@ -60,6 +61,8 @@ export default function TournamentView({
   // Team-up players can be left out of the rankings, even after the event
   // ends; the switch shows once someone has played as a Team-up.
   const unranked = unrankedIds(state);
+  // The event's ranking rule and minimum games, set in its details.
+  const ranking = rankingOf(event);
   const hasTeamUps = teamUpPlayerIds(state).size > 0;
   const hideTeamUps = Boolean(state.hideTeamUps);
   const setHideTeamUps = canEdit || (organizer?.isOrganizer && ended)
@@ -116,6 +119,7 @@ export default function TournamentView({
           players={allPlayers}
           matches={state.matchHistory.length}
           unrankedIds={unranked}
+          ranking={ranking}
           hideTeamUps={hideTeamUps}
           onHideTeamUps={setHideTeamUps}
           showTeamUpsToggle={hasTeamUps || hideTeamUps}
@@ -239,6 +243,7 @@ export default function TournamentView({
                 players={rankedPlayers}
                 heldIds={state.onHold ?? []}
                 unrankedIds={unranked}
+                ranking={ranking}
               />
             </section>
           )}

@@ -667,6 +667,36 @@ describe('who changed a match', () => {
   });
 });
 
+describe('ranking settings', () => {
+  it('saves the rule and minimum games, and re-ranks an ended event when they change', () => {
+    const events = [event('e', 'live', { capacity: 20 })];
+    let state = stateWith(5, events);
+    const act = (action) => {
+      state = send({ type: 'action', eventId: 'e', action }, { session: ADMIN, events, state }).state;
+    };
+    act({ type: 'START_PLAY' });
+    act({ type: 'START_MATCH', courtId: 1, startedAt: 'a' });
+    act({ type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' });
+    const ended = send({ type: 'endEvent', eventId: 'e' }, { session: ADMIN, events, state });
+
+    const edit = (details, session = ADMIN) =>
+      send({ type: 'updateEvent', eventId: 'e', details: { ...DETAILS, ...details } }, { session, events: ended.events, state: ended.state });
+    const wins = edit({ ranking: 'wins' });
+    expect(wins.events[0].ranking).toBe('wins');
+    // Worked out again (summarize's rules are tested in events.test.js).
+    expect(wins.events[0].results).not.toBe(ended.events[0].results);
+    expect(wins.broadcastEvents).toBe(true);
+
+    // Only the details changing leaves the podium alone.
+    const renamed = edit({ name: 'Renamed' });
+    expect(renamed.events[0].results).toBe(ended.events[0].results);
+
+    const sub = { isOrganizer: true, isOwner: false, subEventId: 'e', eventId: null };
+    const bySub = send({ type: 'updateEvent', eventId: 'e', details: { ...DETAILS, ranking: 'wins' } }, { session: sub, events, state });
+    expect(bySub.replies[0].message).toMatch(/main organizer/);
+  });
+});
+
 describe('Hide Team-ups', () => {
   it('lets admins hide Team-up players from an ended event\'s podium and show them again', () => {
     const live = [event('e', 'live', { capacity: 20 })];

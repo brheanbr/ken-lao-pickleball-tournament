@@ -37,7 +37,8 @@ courts, leaderboard and match history.
   capacity (the most players who can take part) and number of courts (2 by default; add or
   remove courts later from the Courts panel). Optionally add a **description** (up to 2,000
   characters), a **fee** in pesos (blank is free) and **how to pay** (e.g. a GCash number).
-  It starts as a **draft** that only admins can see.
+  Choose how players are **ranked** (see Leaderboard below). It starts as a **draft** that
+  only admins can see.
 - **Open for registration:** press **Open registration** on a draft to publish it before
   the day. Everyone sees it in the **Open for registration** carousel on the landing page
   (soonest first, with date, open spots and a **Register** button) and can sign up while
@@ -72,7 +73,7 @@ courts, leaderboard and match history.
   own registration, from the device they registered on, as long as they haven't played yet
   and aren't on court. The server checks a private key it gave that device when it
   registered (kept apart from the shared event data, so nobody else ever sees it). Admins
-  press **Registrations** in the event's details bar for the list, and can delete anyone
+  tap the player count (**👥 9/16 Registrations**) in the event's details bar for the list, and can delete anyone
   (e.g. someone who backed out); their spot opens up again. Deleting someone on a court
   calls off that court's match with no result: the other players go back to the front
   of Up Next and the court calls up a new matchup (the confirmation says so). Unlike
@@ -107,6 +108,12 @@ courts, leaderboard and match history.
   levels, and delete registrations. Nothing else can change (no matches, players or
   courts). The top three on its card update as you go. **Done editing** locks it again.
 - **Edit details** works at any stage.
+- **The event's details bar** keeps only the next step in view: **Open registration** and
+  **Start event** on a draft, **Start event** when open, **End event** when live, and
+  **Reopen for edits** / **Done editing** when ended. Everything else is under **Manage**
+  (a drop-down, or a sheet from the bottom on phones): **Edit details**, **Sub-organizer**,
+  **Close registration** and **Back to registration**, each with a short note on what it
+  does. A **🔑 Sub-organizer on** chip shows when the event has a sub-organizer passcode.
 
 The event that existed before this feature appears under Past events as "Open Play".
 
@@ -193,7 +200,7 @@ there's no owner login.
 
 ## Sub-organizers
 
-The organizer or owner can let someone else run one event. On the event's page, press
+The organizer or owner can let someone else run one event. On the event's page, open **Manage** and choose
 **Sub-organizer**, type a passcode (at least 4 characters) and save it. The button gets a
 dot once a passcode is set, and the dialog shows it so it can be shared, changed or
 removed. It can't be the organizer's or owner's passcode, or another event's.
@@ -262,9 +269,19 @@ Passcodes are kept on the server and only sent to the organizer and owner.
   and each score correction with the score before and after, with who did it and when.
   The server records who it was from how they signed in. Matchup changes from before this was added weren't kept, and
   older score corrections show "unknown".
-- **Leaderboard:** players with at least 3 games rank above those with fewer (tagged
-  "<3 games"); then by win %, point differential (points scored minus points allowed) and
-  points scored. There are always three medals (1st, 2nd, 3rd): players equal on all of
+- **Leaderboard:** each event has a **Ranking** rule, set when creating it and changeable
+  anytime with Edit details (an ended event's podium re-ranks straight away):
+  - **Win %** (default): players with the **minimum games** rank above those with fewer
+    (tagged "<7 games"); then by win %, point differential (points scored minus points
+    allowed) and points scored. The minimum is **Auto** by default: 2 fewer than the most
+    games anyone has played, never under 3, updating as games are played (e.g. once someone
+    has played 9, it's 7). The organizer can set a number instead.
+  - **Most wins:** total wins, then win %, point differential and points scored. No
+    minimum.
+  - Events from before this setting existed rank by Win % with a fixed minimum of 3, so
+    their results don't change unless edited.
+
+  There are always three medals (1st, 2nd, 3rd): players equal on all of
   those are in a true tie and share a medal, shown on the podium as "Ana & Ben", and the
   next group takes the next medal. Below the podium, true ties are listed by name.
 - **Hide Team-ups:** once anyone has played as a Team-up pair, organizers get a **Hide

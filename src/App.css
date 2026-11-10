@@ -1513,14 +1513,163 @@ button.end-button:hover:not(:disabled) {
   margin-bottom: 6px;
 }
 
+/* Admins: the player count opens Registrations. */
+button.event-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+button.event-count:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.event-count-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.event-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+button.manage-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Manage menu ---------- */
+/* A drop-down under the button; on phones a sheet from the bottom. */
+.manage-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+}
+
+.manage-backdrop {
+  position: absolute;
+  inset: 0;
+}
+
+.manage-menu {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 16px));
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  animation: manage-in 0.15s ease-out both;
+}
+
+.manage-title {
+  margin: 6px 10px 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+button.manage-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+}
+
+button.manage-item:hover:not(:disabled),
+button.manage-item:focus-visible {
+  background: var(--surface-raised);
+}
+
+.manage-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.manage-note {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+button.manage-item.danger .manage-label {
+  color: var(--danger);
+}
+
+@keyframes manage-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 @media (max-width: 560px) {
   .event-actions {
     margin-left: 0;
     width: 100%;
   }
 
+  /* Labels stay on one line; a button that doesn't fit takes the next row. */
   .event-actions button {
-    flex: 1;
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
+
+  /* Manage stays its own size; the next step takes the rest of the row. */
+  .event-actions button.manage-button {
+    flex: 0 0 auto;
+  }
+
+  .manage-backdrop {
+    background: rgba(5, 8, 16, 0.5);
+  }
+
+  .manage-menu {
+    inset: auto 0 0 0 !important;
+    width: auto;
+    padding: 10px 10px max(14px, env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    animation-name: manage-up;
+  }
+
+  button.manage-item {
+    min-height: 56px;
+  }
+}
+
+@keyframes manage-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manage-menu {
+    animation: none;
   }
 }
 
@@ -1548,6 +1697,39 @@ button.end-button:hover:not(:disabled) {
 .event-form select {
   font-weight: 400;
   color: var(--text);
+}
+
+/* How players are ranked: Win % (with a minimum games) or Most wins. */
+.ranking-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ranking-field .field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ranking-field .segmented button {
+  min-height: 36px;
+  padding: 6px 14px;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.min-games {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.min-games input {
+  width: 84px;
 }
 
 .form-note {

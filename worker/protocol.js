@@ -5,6 +5,7 @@ import {
   tournamentReducer,
 } from '../src/state/tournamentReducer.js';
 import { MAX_COURTS, MIN_COURTS, parseCourts } from '../src/utils/eventInfo.js';
+import { rankingOf } from '../src/utils/leaderboard.js';
 import { DEFAULT_WEIGHTS, MATCH_MODES } from '../src/utils/matchmaking.js';
 import {
   registeredSkill,
@@ -73,6 +74,7 @@ const EVENT_MESSAGES = new Set([
   'backToRegistration',
   'finishEditing',
   'registerMany',
+  'updateEvent',
 ]);
 
 /** The event whose game state a message needs, if any. */
@@ -188,7 +190,7 @@ function countEventStats(result) {
   const signups = activePlayers(result.state).length;
   const waitlisted = waitlistCount(result.state);
   const courts = result.state.courts.length;
-  const results = event.status === 'ended' ? { results: summarize(result.state) } : {};
+  const results = event.status === 'ended' ? { results: summarize(result.state, rankingOf(event)) } : {};
   const unchanged =
     event.signups === signups &&
     (event.waitlisted ?? 0) === waitlisted &&
@@ -434,10 +436,24 @@ const HANDLERS = {
     );
   },
 
+  // A new ranking rule or minimum on an ended event re-ranks its podium.
   updateEvent: (result, msg) => {
     const valid = validateDetails(msg.details);
     if (valid.error) return reply(result, error(valid.error));
-    return changeEvents(result, updateEvent(result.events, msg.eventId, valid.details));
+    const changed = changeEvents(result, updateEvent(result.events, msg.eventId, valid.details));
+    const before = findEvent(result.events, msg.eventId);
+    const after = findEvent(changed.events, msg.eventId);
+    const reranked =
+      after?.status === 'ended' &&
+      result.state &&
+      JSON.stringify(rankingOf(before)) !== JSON.stringify(rankingOf(after));
+    if (!reranked) return changed;
+    const results = summarize(result.state, rankingOf(after));
+    return {
+      ...changed,
+      events: changed.events.map((e) => (e.id === after.id ? { ...e, results } : e)),
+      broadcastEvents: true,
+    };
   },
 
   openRegistration: (result, msg, { now }) =>

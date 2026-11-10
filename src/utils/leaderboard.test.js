@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { joinNames, podiumGroups, podiumPlaces, rankPlayers, standings, winRate } from './leaderboard';
+import {
+  joinNames,
+  minGamesFor,
+  needsGames,
+  podiumGroups,
+  podiumPlaces,
+  rankingCaption,
+  rankingOf,
+  rankPlayers,
+  standings,
+  winRate,
+} from './leaderboard';
 
 let nextId = 0;
 const player = (name, wins, losses, pointsFor, pointsAgainst) => ({
@@ -102,5 +113,49 @@ describe('winRate', () => {
 
   it('returns wins over games played', () => {
     expect(winRate(player('A', 3, 1, 0, 0))).toBe(0.75);
+  });
+});
+
+describe('ranking settings', () => {
+  // Eric won all 6 of his games; Macky and Zed played 9.
+  const players = () => [player('Eric', 6, 0, 66, 21), player('Macky', 8, 1, 95, 58), player('Zed', 7, 2, 90, 65)];
+
+  it('ranks Eric first by win % with the old minimum of 3', () => {
+    expect(names(standings(players(), new Set(), { rule: 'percent', minGames: 3 }).ranked)).toEqual(['Eric', 'Macky', 'Zed']);
+  });
+
+  it('with Auto, needs 2 fewer games than the most played, so Eric drops below', () => {
+    const result = standings(players(), new Set(), { rule: 'percent', minGames: 'auto' });
+    expect(result.min).toBe(7);
+    expect(names(result.ranked)).toEqual(['Macky', 'Zed', 'Eric']);
+    expect(needsGames(result.ranked[2], result.options)).toBe(true);
+    expect(rankingCaption({ rule: 'percent', minGames: 'auto' }, 7)).toMatch(/need 7 games \(2 fewer than the most played\)/);
+  });
+
+  it('ranks by total wins with Most wins, with no minimum', () => {
+    const result = standings(players(), new Set(), { rule: 'wins', minGames: 'auto' });
+    expect(names(result.ranked)).toEqual(['Macky', 'Zed', 'Eric']);
+    expect(needsGames(result.ranked[2], result.options)).toBe(false);
+    // Equal wins: the better win % goes first.
+    expect(names(rankPlayers([player('A', 5, 4, 60, 60), player('B', 5, 1, 60, 40)], { rule: 'wins' }))).toEqual(['B', 'A']);
+  });
+
+  it('never sets Auto below 3, and counts only ranked players', () => {
+    expect(minGamesFor([player('A', 2, 2, 30, 30)], 'auto')).toBe(3);
+    const teamUp = player('Pair', 12, 0, 132, 40);
+    const result = standings([...players(), teamUp], new Set([teamUp.id]), { minGames: 'auto' });
+    expect(result.min).toBe(7);
+  });
+
+  it('shares a medal for a true tie under Most wins', () => {
+    const tied = [player('A', 5, 1, 60, 40), player('B', 5, 1, 60, 40), player('C', 4, 2, 50, 45)];
+    const { ranked, options } = standings(tied, new Set(), { rule: 'wins' });
+    expect(podiumPlaces(ranked, options).map((s) => s.place)).toEqual([0, 0, 1]);
+  });
+
+  it('reads old events as win % with a minimum of 3, and ignores junk', () => {
+    expect(rankingOf({})).toEqual({ rule: 'percent', minGames: 3 });
+    expect(rankingOf({ ranking: 'luck', minGames: 0 })).toEqual({ rule: 'percent', minGames: 3 });
+    expect(rankingOf({ ranking: 'wins', minGames: 'auto' })).toEqual({ rule: 'wins', minGames: 'auto' });
   });
 });

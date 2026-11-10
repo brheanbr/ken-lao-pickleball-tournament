@@ -8,40 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
  * event, until it ends. `passcode` is the current one, if any; `taken` are
  * other events' passcodes, which can't be reused. `onSave('')` removes it.
  */
-export default function SubOrganizer({ event, passcode, taken = [], onSave }) {
-  const [isOpen, setIsOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        className={passcode ? 'ghost small sub-organizer-on' : 'ghost small'}
-        onClick={() => setIsOpen(true)}
-      >
-        Sub-organizer
-        {passcode && (
-          <>
-            <span className="sub-organizer-dot" aria-hidden="true" />
-            <span className="visually-hidden"> (passcode set)</span>
-          </>
-        )}
-      </button>
-      {isOpen && (
-        <SubOrganizerDialog
-          event={event}
-          passcode={passcode}
-          taken={taken}
-          onSave={(code) => {
-            onSave(code);
-            setIsOpen(false);
-          }}
-          onClose={() => setIsOpen(false)}
-        />
-      )}
-    </>
-  );
-}
-
-function SubOrganizerDialog({ event, passcode, taken, onSave, onClose }) {
+export default function SubOrganizerDialog({ event, passcode, taken, onSave, onClose }) {
   const [value, setValue] = useState(passcode ?? '');
   const code = value.trim();
   const problem =

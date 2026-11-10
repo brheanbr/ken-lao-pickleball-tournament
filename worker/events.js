@@ -1,5 +1,12 @@
 import { SKILL_LEVELS } from '../src/constants/skillLevels.js';
-import { podiumPlaces, pointDiff, standings } from '../src/utils/leaderboard.js';
+import {
+  MAX_MIN_GAMES,
+  podiumPlaces,
+  pointDiff,
+  rankingOf,
+  RANKING_RULES,
+  standings,
+} from '../src/utils/leaderboard.js';
 import { isTakingPart, unrankedIds, waitlistOf } from '../src/state/tournamentReducer.js';
 import { MAX_NICKNAME } from '../src/constants/members.js';
 import {
@@ -63,7 +70,33 @@ export function validateDetails(details) {
   if (paymentInfo.length > MAX_PAYMENT_INFO) {
     return { error: `Keep how to pay under ${MAX_PAYMENT_INFO} characters.` };
   }
-  return { details: { name, location, startsAt, capacity, description, fee, paymentInfo } };
+  const ranking = validateRanking(details);
+  if (ranking.error) return ranking;
+  return {
+    details: { name, location, startsAt, capacity, description, fee, paymentInfo, ...ranking.settings },
+  };
+}
+
+/**
+ * Checks an event's ranking settings (see rankingOf): `ranking` 'percent' or
+ * 'wins', and `minGames` 'auto' or a whole number. Ones not given are left
+ * out, so editing keeps what the event had.
+ */
+function validateRanking({ ranking, minGames }) {
+  const settings = {};
+  if (ranking !== undefined) {
+    if (!RANKING_RULES.includes(ranking)) return { error: 'Pick how players are ranked.' };
+    settings.ranking = ranking;
+  }
+  if (minGames !== undefined) {
+    const valid =
+      minGames === 'auto' || (Number.isInteger(minGames) && minGames >= 1 && minGames <= MAX_MIN_GAMES);
+    if (!valid) {
+      return { error: `Minimum games must be Auto or a whole number from 1 to ${MAX_MIN_GAMES}.` };
+    }
+    settings.minGames = minGames;
+  }
+  return { settings };
 }
 
 /** Admins see every event; everyone else never sees drafts. */
@@ -128,6 +161,9 @@ export const findEvent = (events, id) => events.find((e) => e.id === id);
 export function createEvent(events, details, { id, now, courts = 0 }) {
   const event = {
     id,
+    // New events rank by win %, with the minimum games set automatically.
+    ranking: 'percent',
+    minGames: 'auto',
     ...details,
     status: 'draft',
     createdAt: new Date(now).toISOString(),
@@ -210,7 +246,7 @@ export function finishEditing(events, id, state) {
   if (!isEditing(event)) return { error: 'That event isn’t open for edits.' };
   return {
     events: events.map((e) =>
-      e.id === id ? { ...e, editing: false, results: summarize(state) } : e
+      e.id === id ? { ...e, editing: false, results: summarize(state, rankingOf(e)) } : e
     ),
   };
 }
@@ -223,15 +259,17 @@ export const RANKING_VERSION = 3;
  * who played (ranked like the leaderboard, ties sharing a place, Team-up
  * players left out when hidden), how many took part and how many matches were
  * played. Stored on the event, so the list of events carries it without
- * sending every event's game state.
+ * sending every event's game state. Ranked by the event's `ranking` settings
+ * (see rankingOf).
  */
-export function summarize(state) {
+export function summarize(state, ranking = rankingOf(null)) {
   const players = Object.values(state?.players ?? {});
-  const { ranked } = standings(
+  const { ranked, options } = standings(
     players.filter((p) => p.wins + p.losses > 0),
-    state ? unrankedIds(state) : new Set()
+    state ? unrankedIds(state) : new Set(),
+    ranking
   );
-  const podium = podiumPlaces(ranked).map(({ player: p, place }) => ({
+  const podium = podiumPlaces(ranked, options).map(({ player: p, place }) => ({
     name: p.name,
     wins: p.wins,
     losses: p.losses,
@@ -252,7 +290,7 @@ export function endEvent(events, id, now, state) {
   const ended = {
     status: 'ended',
     endedAt: new Date(now).toISOString(),
-    results: summarize(state),
+    results: summarize(state, rankingOf(event)),
   };
   return { events: events.map((e) => (e.id === id ? { ...e, ...ended } : e)) };
 }

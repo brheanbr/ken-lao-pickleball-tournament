@@ -12,6 +12,18 @@ import TournamentView from './TournamentView';
 
 afterEach(cleanup);
 
+// Opens Manage on the event bar and picks `item`.
+async function manage(user, item) {
+  await user.click(screen.getByRole('button', { name: /Manage/ }));
+  await user.click(screen.getByRole('menuitem', { name: item }));
+}
+const menuItems = async (user) => {
+  await user.click(screen.getByRole('button', { name: /Manage/ }));
+  const names = screen.queryAllByRole('menuitem').map((item) => item.getAttribute('aria-label'));
+  await user.keyboard('{Escape}');
+  return names;
+};
+
 const EVENT = {
   id: 'e',
   name: 'Friday Open Play',
@@ -55,6 +67,41 @@ describe('EventForm', () => {
     await user.type(screen.getByLabelText('Event name'), 'Saturday Open Play');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Saturday Open Play' }));
+  });
+});
+
+describe('EventForm ranking', () => {
+  it('starts new events on Win % with Auto, and saves a typed minimum', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<EventForm onSave={onSave} onCancel={() => {}} />);
+    await user.type(screen.getByLabelText('Event name'), 'Rally');
+    expect(screen.getByRole('button', { name: 'Win %' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/2 fewer than the most games/)).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Set number' }));
+    await user.clear(screen.getByLabelText('Minimum games number'));
+    await user.type(screen.getByLabelText('Minimum games number'), '7');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ ranking: 'percent', minGames: 7 }));
+  });
+
+  it('hides the minimum for Most wins, and prefills an event’s settings', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<EventForm event={{ ...EVENT, ranking: 'percent', minGames: 5 }} onSave={onSave} onCancel={() => {}} />);
+    expect(screen.getByLabelText('Minimum games number').value).toBe('5');
+    await user.click(screen.getByRole('button', { name: 'Most wins' }));
+    expect(screen.queryByLabelText('Minimum games number')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ ranking: 'wins' }));
+  });
+
+  it('reads an event saved before these settings as Win % with a minimum of 3', () => {
+    render(<EventForm event={EVENT} onSave={() => {}} onCancel={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Set number' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('Minimum games number').value).toBe('3');
   });
 });
 
@@ -354,25 +401,30 @@ describe('EventBar', () => {
     { ...EVENT, id: 'past', name: 'Last week', status: 'ended' },
   ];
 
-  it('gives admins a Registrations button, except on ended events', async () => {
+  it('opens Registrations from the player count, except on ended events', async () => {
     const user = userEvent.setup();
     const onManageRegistrations = vi.fn();
     const props = { events, playerCount: 2, isOrganizer: true, onManageRegistrations };
     const { rerender } = render(<EventBar {...props} currentEvent={events[1]} />);
-    await user.click(screen.getByRole('button', { name: 'Registrations' }));
+    await user.click(screen.getByRole('button', { name: /^Registrations: 2 of/ }));
     expect(onManageRegistrations).toHaveBeenCalled();
     rerender(<EventBar {...props} currentEvent={events[2]} />);
-    expect(screen.queryByRole('button', { name: 'Registrations' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Registrations/ })).toBeNull();
   });
 
-  it('offers the right admin actions for each status', () => {
-    const props = { events, playerCount: 0, isOrganizer: true };
+  it('keeps the next step in view and the rest under Manage', async () => {
+    const user = userEvent.setup();
+    const props = { events, playerCount: 0, isOrganizer: true, onSetSubPasscode: () => {} };
     const { rerender } = render(<EventBar {...props} currentEvent={events[0]} />);
     expect(screen.getByRole('button', { name: 'Start event' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open registration' })).toBeTruthy();
+    expect(await menuItems(user)).toEqual(['Edit details', 'Sub-organizer']);
     rerender(<EventBar {...props} currentEvent={events[1]} />);
     expect(screen.getByRole('button', { name: 'End event' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Back to registration' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Back to registration' })).toBeNull();
+    expect(await menuItems(user)).toEqual(['Edit details', 'Sub-organizer', 'Back to registration']);
     rerender(<EventBar {...props} currentEvent={events[2]} />);
+    expect(await menuItems(user)).toEqual(['Edit details']);
     expect(screen.getByRole('button', { name: 'Reopen for edits' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start event' })).toBeNull();
     rerender(<EventBar {...props} currentEvent={{ ...events[2], editing: true }} />);
@@ -388,7 +440,7 @@ describe('EventBar', () => {
     const onFinishEditing = vi.fn();
     const props = { events, playerCount: 4, inPlayCount: 1, isOrganizer: true, onBackToRegistration, onReopen, onFinishEditing };
     const { rerender } = render(<EventBar {...props} currentEvent={events[1]} />);
-    await user.click(screen.getByRole('button', { name: 'Back to registration' }));
+    await manage(user, 'Back to registration');
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('1 match is in play');
     await user.click(within(dialog).getByRole('button', { name: 'Back to registration' }));
@@ -419,7 +471,7 @@ describe('EventBar', () => {
     rerender(<EventBar {...props} currentEvent={open} />);
     expect(screen.getByText('Open for registration')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start event' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Close registration' }));
+    await manage(user, 'Close registration');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close registration' }));
     expect(onCloseRegistration).toHaveBeenCalledWith('draft');
   });
@@ -493,7 +545,7 @@ describe('sub-organizers', () => {
     const props = { events: [live], currentEvent: live, playerCount: 2, isOrganizer: true, onSetSubPasscode };
     const { rerender } = render(<EventBar {...props} takenPasscodes={['other-1']} />);
 
-    await user.click(screen.getByRole('button', { name: 'Sub-organizer' }));
+    await manage(user, 'Sub-organizer');
     const dialog = screen.getByRole('dialog', { name: 'Sub-organizer' });
     const save = within(dialog).getByRole('button', { name: 'Save passcode' });
     await user.type(within(dialog).getByLabelText('Sub-organizer passcode'), 'abc');
@@ -510,23 +562,23 @@ describe('sub-organizers', () => {
     expect(onSetSubPasscode).toHaveBeenLastCalledWith('live', 'court-boss');
 
     rerender(<EventBar {...props} subPasscode="court-boss" />);
-    await user.click(screen.getByRole('button', { name: 'Sub-organizer (passcode set)' }));
+    expect(screen.getByText(/Sub-organizer on/)).toBeTruthy();
+    await manage(user, 'Sub-organizer');
     expect(screen.getByText('court-boss')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     expect(onSetSubPasscode).toHaveBeenLastCalledWith('live', '');
   });
 
-  it('is not offered on ended events, or to sub-organizers', () => {
+  it('is not offered on ended events, or to sub-organizers', async () => {
+    const user = userEvent.setup();
     const { rerender } = render(
       <EventBar events={[live]} currentEvent={{ ...live, status: 'ended' }} playerCount={2} isOrganizer onSetSubPasscode={() => {}} />
     );
-    expect(screen.queryByRole('button', { name: /Sub-organizer/ })).toBeNull();
+    expect(await menuItems(user)).toEqual(['Edit details']);
     rerender(<EventBar events={[live]} currentEvent={live} playerCount={2} isOrganizer isSubOrganizer />);
-    expect(screen.queryByRole('button', { name: /Sub-organizer/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Edit details' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'End event' })).toBeNull();
-    // They still run the event.
-    expect(screen.getByRole('button', { name: 'Back to registration' })).toBeTruthy();
+    // They still run the event, without Edit details or Sub-organizer.
+    expect(await menuItems(user)).toEqual(['Back to registration']);
   });
 });
 

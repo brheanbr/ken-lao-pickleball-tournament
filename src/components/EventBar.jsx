@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { formatEventDate, isInFuture } from '../utils/eventDate';
 import ConfirmDialog from './ConfirmDialog';
 import EventForm from './EventForm';
-import SubOrganizer from './SubOrganizer';
+import ManageMenu from './ManageMenu';
+import SubOrganizerDialog from './SubOrganizer';
 
 const STATUS_LABELS = { draft: 'Draft', open: 'Open for registration', live: 'Live', ended: 'Ended' };
 
@@ -13,6 +14,10 @@ const TAKES_REGISTRATIONS = ['open', 'live'];
  * The open event's details. Admins also edit it, open or close registration,
  * start it, take it back to registration, end it, and reopen an ended event
  * for corrections here; visitors can open registration.
+ *
+ * For admins only the next step stays in view (Start event, End event, …);
+ * the player count opens Registrations, and everything else is under Manage
+ * (see ManageMenu).
  *
  * Full admins also give the event a sub-organizer passcode
  * (`onSetSubPasscode`). A sub-organizer (`isSubOrganizer`) runs the event but
@@ -39,12 +44,42 @@ export default function EventBar({
   onRegister,
   onManageRegistrations,
 }) {
-  // edit | openReg | closeReg | start | back | end | reopen
+  // edit | sub | openReg | closeReg | start | back | end | reopen
   const [dialog, setDialog] = useState(null);
   const close = () => setDialog(null);
   const isFull = currentEvent && playerCount >= currentEvent.capacity;
   const liveEvent = events.find((e) => e.status === 'live');
   const otherLive = liveEvent && liveEvent.id !== currentEvent?.id ? liveEvent : null;
+  const status = currentEvent?.status;
+
+  // Under Manage: changes that aren't the next step.
+  const manageItems = [
+    !isSubOrganizer && {
+      id: 'edit',
+      label: 'Edit details',
+      note: 'Name, date, capacity, fee and ranking',
+      onSelect: () => setDialog('edit'),
+    },
+    onSetSubPasscode &&
+      status !== 'ended' && {
+        id: 'sub',
+        label: 'Sub-organizer',
+        note: subPasscode ? 'On: change or remove the passcode' : 'Off: let someone run this event',
+        onSelect: () => setDialog('sub'),
+      },
+    status === 'open' && {
+      id: 'closeReg',
+      label: 'Close registration',
+      note: 'Back to a draft only admins can see',
+      onSelect: () => setDialog('closeReg'),
+    },
+    status === 'live' && {
+      id: 'back',
+      label: 'Back to registration',
+      note: 'Pause play; results so far are kept',
+      onSelect: () => setDialog('back'),
+    },
+  ].filter(Boolean);
 
   return (
     <section className="event-bar" aria-label="Event">
@@ -56,9 +91,20 @@ export default function EventBar({
           {currentEvent.editing && <span className="event-status event-status-editing">Editing</span>}
           {currentEvent.location && <span>📍 {currentEvent.location}</span>}
           <span>📅 {formatEventDate(currentEvent.startsAt)}</span>
-          <span>
-            👥 {playerCount}/{currentEvent.capacity}
-          </span>
+          {onManageRegistrations && currentEvent.status !== 'ended' ? (
+            <button className="event-count" onClick={onManageRegistrations} aria-label={`Registrations: ${playerCount} of ${currentEvent.capacity}`}>
+              👥 {playerCount}/{currentEvent.capacity}
+              <span className="event-count-label">Registrations</span>
+              <span aria-hidden="true">›</span>
+            </button>
+          ) : (
+            <span>
+              👥 {playerCount}/{currentEvent.capacity}
+            </span>
+          )}
+          {onSetSubPasscode && subPasscode && currentEvent.status !== 'ended' && (
+            <span className="event-chip">🔑 Sub-organizer on</span>
+          )}
 
           <span className="event-actions">
             {/* Stays available when full, so visitors can still see the list
@@ -70,42 +116,15 @@ export default function EventBar({
             )}
             {isOrganizer && (
               <>
-                {!isSubOrganizer && (
-                  <button className="ghost small" onClick={() => setDialog('edit')}>
-                    Edit details
-                  </button>
-                )}
-                {onSetSubPasscode && currentEvent.status !== 'ended' && (
-                  <SubOrganizer
-                    event={currentEvent}
-                    passcode={subPasscode}
-                    taken={takenPasscodes}
-                    onSave={(code) => onSetSubPasscode(currentEvent.id, code)}
-                  />
-                )}
-                {onManageRegistrations && currentEvent.status !== 'ended' && (
-                  <button className="ghost small" onClick={onManageRegistrations}>
-                    Registrations
-                  </button>
-                )}
+                <ManageMenu items={manageItems} />
                 {currentEvent.status === 'draft' && (
                   <button className="ghost small" onClick={() => setDialog('openReg')}>
                     Open registration
                   </button>
                 )}
-                {currentEvent.status === 'open' && (
-                  <button className="ghost small" onClick={() => setDialog('closeReg')}>
-                    Close registration
-                  </button>
-                )}
                 {(currentEvent.status === 'draft' || currentEvent.status === 'open') && (
                   <button className="small" onClick={() => setDialog('start')}>
                     Start event
-                  </button>
-                )}
-                {currentEvent.status === 'live' && (
-                  <button className="ghost small" onClick={() => setDialog('back')}>
-                    Back to registration
                   </button>
                 )}
                 {currentEvent.status === 'live' && !isSubOrganizer && (
@@ -114,7 +133,7 @@ export default function EventBar({
                   </button>
                 )}
                 {currentEvent.status === 'ended' && !currentEvent.editing && !isSubOrganizer && (
-                  <button className="ghost small" onClick={() => setDialog('reopen')}>
+                  <button className="small" onClick={() => setDialog('reopen')}>
                     Reopen for edits
                   </button>
                 )}
@@ -127,6 +146,19 @@ export default function EventBar({
             )}
           </span>
         </div>
+      )}
+
+      {dialog === 'sub' && (
+        <SubOrganizerDialog
+          event={currentEvent}
+          passcode={subPasscode}
+          taken={takenPasscodes}
+          onSave={(code) => {
+            onSetSubPasscode(currentEvent.id, code);
+            close();
+          }}
+          onClose={close}
+        />
       )}
 
       {dialog === 'edit' && (

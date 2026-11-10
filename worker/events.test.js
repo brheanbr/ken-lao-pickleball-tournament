@@ -290,3 +290,34 @@ describe('migrateLegacy', () => {
     expect(event.capacity).toBe(4);
   });
 });
+
+describe('ranking settings', () => {
+  it('accepts a ranking rule and minimum games, and leaves them out when not given', () => {
+    expect(validateDetails({ ...DETAILS, ranking: 'wins', minGames: 'auto' }).details).toMatchObject({ ranking: 'wins', minGames: 'auto' });
+    expect(validateDetails({ ...DETAILS, minGames: 7 }).details.minGames).toBe(7);
+    expect(validateDetails(DETAILS).details).not.toHaveProperty('minGames');
+    expect(validateDetails({ ...DETAILS, ranking: 'luck' }).error).toMatch(/how players are ranked/);
+    expect(validateDetails({ ...DETAILS, minGames: 0 }).error).toMatch(/Minimum games/);
+    expect(validateDetails({ ...DETAILS, minGames: '7' }).error).toMatch(/Minimum games/);
+  });
+
+  it('starts new events on win % with Auto', () => {
+    const { event } = createEvent([], DETAILS, { id: 'e', now: NOW });
+    expect(event).toMatchObject({ ranking: 'percent', minGames: 'auto' });
+  });
+
+  it('works out the podium with the event’s rule', () => {
+    let state = initialState;
+    const add = (id, name, wins, losses) => {
+      state = tournamentReducer(state, { type: 'ADD_PLAYER', player: { id, name, skill: 'Beginner' } });
+      state = { ...state, players: { ...state.players, [id]: { ...state.players[id], wins, losses, pointsFor: wins * 11, pointsAgainst: losses * 11 } } };
+    };
+    add('1', 'Eric', 6, 0);
+    add('2', 'Macky', 8, 1);
+    add('3', 'Zed', 7, 2);
+    const podium = (ranking) => summarize(state, ranking).podium.map((p) => p.name);
+    expect(podium()).toEqual(['Eric', 'Macky', 'Zed']);
+    expect(podium({ rule: 'percent', minGames: 'auto' })).toEqual(['Macky', 'Zed', 'Eric']);
+    expect(podium({ rule: 'wins', minGames: 3 })).toEqual(['Macky', 'Zed', 'Eric']);
+  });
+});
