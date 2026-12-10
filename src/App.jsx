@@ -163,6 +163,13 @@ export default function App() {
     if (onDashboard) live.requestDashboard(dashboardRange);
   }, [onDashboard, dashboardRange, events]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Members & Guests shows each person's games: asked for on opening, and
+  // again when the events or the roster change.
+  const onMembersPage = route.page === 'members' && isOrganizer && !subEventId && status === 'live';
+  useEffect(() => {
+    if (onMembersPage) live.requestMemberStats();
+  }, [onMembersPage, events, live.members]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The homepage (and Open Plays) shows the overall rankings: asked for on
   // arriving, for a new period, and again whenever the events change.
   const onEventsList = route.page === 'home' || route.page === 'open-plays';
@@ -277,6 +284,7 @@ export default function App() {
         ) : route.page === 'members' ? (
           <MembersPage
             members={live.members}
+            stats={live.memberStats}
             onAdd={live.addMember}
             onUpdate={live.updateMember}
             onDelete={live.deleteMember}

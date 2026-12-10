@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildDashboard, buildRankings } from './dashboard.js';
+import { buildDashboard, buildMemberStats, buildRankings } from './dashboard.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-12-10T12:00:00Z');
@@ -173,5 +173,18 @@ describe('buildRankings', () => {
     expect(week.events).toBe(1);
     expect(week.players.map((p) => p.name)).toContain('Newbie');
     expect(week.players.map((p) => p.name)).not.toContain('Left');
+  });
+});
+
+describe('buildMemberStats', () => {
+  it('totals each person on the list across every played event', () => {
+    const stats = buildMemberStats({ events, states, members, now: NOW });
+    expect(stats.ana).toEqual({ games: 13, events: 4, wins: 10, losses: 3, lastPlayed: daysAgo(2) });
+    // The unlinked "ben" joins Ben by nickname.
+    expect(stats.ben).toMatchObject({ games: 8, events: 2 });
+    expect(stats.gia).toMatchObject({ games: 5, events: 3 });
+    // Never came, or not on the list: no entry.
+    expect(stats.off).toBeUndefined();
+    expect(Object.keys(stats)).not.toContain('name:left');
   });
 });

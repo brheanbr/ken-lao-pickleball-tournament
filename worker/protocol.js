@@ -38,7 +38,7 @@ import {
   validateSubPasscode,
 } from './events.js';
 import { addPerson, deletePerson, findByName, updatePerson } from './members.js';
-import { buildDashboard, buildRankings, DEFAULT_RANGE, RANGES } from './dashboard.js';
+import { buildDashboard, buildMemberStats, buildRankings, DEFAULT_RANGE, RANGES } from './dashboard.js';
 import { matchPeople, MIN_LOOKUP } from '../src/utils/nicknames.js';
 
 // After this many wrong passcodes within the window, all passcode attempts
@@ -79,7 +79,7 @@ const EVENT_MESSAGES = new Set([
 ]);
 
 // Messages worked out from every event's game state.
-const ALL_STATES_MESSAGES = new Set(['dashboard', 'rankings']);
+const ALL_STATES_MESSAGES = new Set(['dashboard', 'rankings', 'memberStats']);
 // The homepage's overall rankings: all time, the last 30 days or 7 days.
 export const RANKINGS_RANGES = ['all', '30d', '7d'];
 
@@ -239,6 +239,7 @@ const ADMIN_ONLY = new Set([
   'addPlayer',
   'setSubPasscode',
   'dashboard',
+  'memberStats',
 ]);
 
 // Only for the app's owner, signed in with the owner passcode.
@@ -407,6 +408,13 @@ const HANDLERS = {
     const data = buildDashboard({ events: result.events, states: allStates, members: result.members, now, range });
     return reply(result, { type: 'dashboard', range, data });
   },
+
+  // Members & Guests' totals (games, events, last played), for admins.
+  memberStats: (result, msg, { allStates = {}, now }) =>
+    reply(result, {
+      type: 'memberStats',
+      stats: buildMemberStats({ events: result.events, states: allStates, members: result.members, now }),
+    }),
 
   // The homepage's overall rankings, for anyone (see buildRankings).
   rankings: (result, msg, { allStates = {}, now }) => {

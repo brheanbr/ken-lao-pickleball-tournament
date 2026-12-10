@@ -3093,6 +3093,49 @@ button.menu-logout:hover:not(:disabled) {
   overflow: hidden;
 }
 
+/* Each list scrolls inside its own card once it's long (about eight rows). */
+.person-scroll {
+  max-height: 560px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  scrollbar-width: thin;
+}
+
+.person-scroll:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+.person-scroll .person-list {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.person-played {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.person-played strong {
+  color: var(--text);
+}
+
+.person-regular {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
 .person-row {
   display: flex;
   align-items: center;

@@ -691,6 +691,15 @@ describe('dashboard', () => {
   });
 });
 
+describe('member totals', () => {
+  it('are for full admins only', () => {
+    const events = [event('e', 'ended', { startedAt: new Date(1_000_000).toISOString() })];
+    const allStates = { e: stateWith(4, [event('e', 'live')]) };
+    expect(send({ type: 'memberStats' }, { session: ADMIN, events, allStates }).replies[0]).toEqual({ type: 'memberStats', stats: {} });
+    expect(send({ type: 'memberStats' }, { events, allStates }).replies[0].message).toMatch(/Only the admin/);
+  });
+});
+
 describe('homepage rankings', () => {
   it('are for anyone, all time unless a known range is asked for', () => {
     const events = [event('e', 'ended', { startedAt: new Date(1_000_000).toISOString() })];

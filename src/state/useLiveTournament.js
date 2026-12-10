@@ -97,6 +97,8 @@ export function useLiveTournament() {
   const [dashboard, setDashboard] = useState(null);
   // The homepage's overall rankings, for the range last asked for: { range, data }.
   const [rankings, setRankings] = useState(null);
+  // Members & Guests' totals by person id (games, events, …); admins only.
+  const [memberStats, setMemberStats] = useState(null);
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -201,6 +203,9 @@ export function useLiveTournament() {
       rankings(msg) {
         setRankings({ range: msg.range, data: msg.data });
       },
+      memberStats(msg) {
+        setMemberStats(msg.stats);
+      },
       registeredMany(msg) {
         const parts = [];
         if (msg.added.length) parts.push(`Registered ${msg.added.length} (On Hold)`);
@@ -270,6 +275,7 @@ export function useLiveTournament() {
         setOwnerList([]);
         setSubPasscodes({});
         setDashboard(null);
+        setMemberStats(null);
         if (stopped) return;
         setStatus('offline');
         retryTimer = setTimeout(connect, retryMs);
@@ -310,11 +316,13 @@ export function useLiveTournament() {
     setOwnerList([]);
     setSubPasscodes({});
     setDashboard(null);
+    setMemberStats(null);
     send({ type: 'lock' });
   }, [send]);
 
   const requestDashboard = useCallback((range) => send({ type: 'dashboard', range }), [send]);
   const requestRankings = useCallback((range) => send({ type: 'rankings', range }), [send]);
+  const requestMemberStats = useCallback(() => send({ type: 'memberStats' }), [send]);
 
   const currentEvent = events?.find((e) => e.id === currentEventId) ?? null;
   const state = currentEvent ? eventState : null;
@@ -375,6 +383,9 @@ export function useLiveTournament() {
     // Anyone: the overall rankings ('all', '30d' or '7d') for the homepage.
     rankings,
     requestRankings,
+    // Full admins: games and events per person on Members & Guests.
+    memberStats,
+    requestMemberStats,
     // This device's registration for the current event, if it still exists.
     myRegistration: mine && state?.players[mine.playerId] ? mine : null,
     organizer: { isOrganizer, isOwner, subEventId, authPending, authError, unlock, lock },

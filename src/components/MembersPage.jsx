@@ -12,6 +12,15 @@ const SECTIONS = [
 ];
 
 const byName = (a, b) => a.name.localeCompare(b.name);
+// Guests who've come to this many events are tagged Regular: worth making
+// members (the Dashboard lists them too).
+const REGULAR_EVENTS = 3;
+const SORTS = [
+  ['games', 'Most games'],
+  ['name', 'A–Z'],
+];
+const shortDate = (iso) =>
+  new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 const tidy = (name) => name.trim().replace(/\s+/g, ' ');
 
 /**
@@ -19,17 +28,24 @@ const tidy = (name) => name.trim().replace(/\s+/g, ' ');
  * skill level. Visitors who register with a nickname on the list play as that
  * person; new nicknames join the Guests. People can be edited, moved between guest and member, and
  * marked inactive (kept, but listed under Inactive).
+ *
+ * `stats` are each person's totals across every event (games, events, last
+ * played; see worker/dashboard.js buildMemberStats), or null while loading.
+ * Sorted by most games by default, so regular guests stand out; each list
+ * scrolls on its own.
  */
-export default function MembersPage({ members, onAdd, onUpdate, onDelete = () => {} }) {
+export default function MembersPage({ members, stats = null, onAdd, onUpdate, onDelete = () => {} }) {
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('games');
   const [showActive, setShowActive] = useState(true);
   const [form, setForm] = useState(null); // { type } to add, { person } to edit
   const [deleting, setDeleting] = useState(null); // a guest to delete
 
   const search = query.trim().toLowerCase();
+  const gamesOf = (person) => stats?.[person.id]?.games ?? 0;
   const shown = members
     .filter((p) => p.active === showActive && p.name.toLowerCase().includes(search))
-    .sort(byName);
+    .sort(sort === 'games' ? (a, b) => gamesOf(b) - gamesOf(a) || byName(a, b) : byName);
   const activeCount = members.filter((p) => p.active).length;
 
   return (
@@ -51,6 +67,13 @@ export default function MembersPage({ members, onAdd, onUpdate, onDelete = () =>
             Inactive <span className="segmented-count">{members.length - activeCount}</span>
           </button>
         </div>
+        <div className="segmented" role="group" aria-label="Sort by">
+          {SORTS.map(([id, label]) => (
+            <button key={id} aria-pressed={sort === id} onClick={() => setSort(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {SECTIONS.map(({ type, title, one }) => {
@@ -66,17 +89,21 @@ export default function MembersPage({ members, onAdd, onUpdate, onDelete = () =>
               </button>
             </div>
             {people.length ? (
-              <ul className="person-list">
-                {people.map((person) => (
-                  <PersonRow
-                    key={person.id}
-                    person={person}
-                    onEdit={() => setForm({ person })}
-                    onUpdate={(changes) => onUpdate(person.id, changes)}
-                    onDelete={() => setDeleting(person)}
-                  />
-                ))}
-              </ul>
+              // Scrolls on its own; focusable so the keyboard can scroll it too.
+              <div className="person-scroll" role="region" aria-label={`All ${title.toLowerCase()}`} tabIndex={0}>
+                <ul className="person-list">
+                  {people.map((person) => (
+                    <PersonRow
+                      key={person.id}
+                      person={person}
+                      stats={stats ? (stats[person.id] ?? NO_GAMES) : null}
+                      onEdit={() => setForm({ person })}
+                      onUpdate={(changes) => onUpdate(person.id, changes)}
+                      onDelete={() => setDeleting(person)}
+                    />
+                  ))}
+                </ul>
+              </div>
             ) : (
               <p className="members-empty">
                 {search
@@ -140,18 +167,44 @@ function DeleteGuest({ guest, onConfirm, onCancel }) {
   );
 }
 
-function PersonRow({ person, onEdit, onUpdate, onDelete }) {
+const NO_GAMES = { games: 0, events: 0, wins: 0, losses: 0, lastPlayed: null };
+
+/** "12 games · 4 events", with the record and last played on hover. */
+function PlayedLine({ stats }) {
+  if (!stats) return <span className="person-played">…</span>;
+  if (stats.events === 0) return <span className="person-played">No games yet</span>;
+  const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
+  return (
+    <span
+      className="person-played"
+      title={`${stats.wins}W–${stats.losses}L · last played ${shortDate(stats.lastPlayed)}`}
+    >
+      <strong>{plural(stats.games, 'game')}</strong> · {plural(stats.events, 'event')}
+    </span>
+  );
+}
+
+function PersonRow({ person, stats, onEdit, onUpdate, onDelete }) {
   const isGuest = person.type === 'guest';
+  const regular = isGuest && stats?.events >= REGULAR_EVENTS;
   return (
     <li className={`person-row${person.active ? '' : ' is-inactive'}`}>
       <span className={`person-avatar person-avatar-${person.type}`} aria-hidden="true">
         {initials(person.name)}
       </span>
       <span className="person-main">
-        <span className="person-name">{person.name}</span>
+        <span className="person-name">
+          {person.name}
+          {regular && (
+            <span className="person-regular" title={`Came to ${REGULAR_EVENTS}+ events: worth making a member`}>
+              Regular
+            </span>
+          )}
+        </span>
         <span className="person-meta">
           <span className={`gender-chip gender-${person.gender.toLowerCase()}`}>{person.gender}</span>
           <SkillBadge skill={person.skill} />
+          <PlayedLine stats={stats} />
         </span>
       </span>
       <span className="person-actions">

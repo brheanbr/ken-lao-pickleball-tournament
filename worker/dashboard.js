@@ -113,7 +113,7 @@ export function buildDashboard({ events, states, members, now, range = DEFAULT_R
         capacity: event.capacity,
       };
     }),
-    ...peopleOf(played, current, roster, keyOf, now, from),
+    ...withoutAttended(peopleOf(played, current, roster, keyOf, now, from)),
     collections: collectionsOf(current),
   };
 }
@@ -214,6 +214,8 @@ function peopleOf(played, current, roster, keyOf, now, from) {
     .map((m) => ({ ...m, lastPlayed: iso(m.lastPlayed) }));
 
   return {
+    // Everyone who came in the range, for Members & Guests' totals.
+    attended: active,
     rankings: { players: ranked.map(({ firstPlayed: _f, lastPlayed, ...p }) => ({ ...p, lastPlayed: iso(lastPlayed) })), min },
     activity: {
       regulars: active.filter((p) => p.events >= 2).sort(byEvents).slice(0, REGULARS).map(summary),
@@ -222,6 +224,33 @@ function peopleOf(played, current, roster, keyOf, now, from) {
       newcomers: active.filter((p) => p.firstPlayed >= from).sort(byEvents).map(summary),
     },
   };
+}
+
+const withoutAttended = ({ attended: _attended, ...rest }) => rest;
+
+/**
+ * Each person on Members & Guests who has played: their games, events and
+ * record across every played event, and when they last played. Keyed by
+ * their id; people who've never come aren't included.
+ */
+export function buildMemberStats({ events, states, members, now }) {
+  const { played, from, current } = periodOf(events, states, now, 'all');
+  const roster = new Map(members.map((m) => [m.id, m]));
+  const { attended } = peopleOf(played, current, roster, keyFinder(members), now, from);
+  return Object.fromEntries(
+    attended
+      .filter((p) => roster.has(p.key))
+      .map((p) => [
+        p.key,
+        {
+          games: p.games,
+          events: p.events,
+          wins: p.wins,
+          losses: p.losses,
+          lastPlayed: new Date(p.lastPlayed).toISOString(),
+        },
+      ])
+  );
 }
 
 /**

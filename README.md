@@ -187,6 +187,12 @@ with), a gender (Male, Female or Other) and a skill level.
 - **Delete** (guests only) removes a guest for good, after a yes / no confirmation. Their results in events stay but are no longer linked to anyone; if they
   register again they join as a new guest. Members can't be deleted: mark them inactive.
 - Search filters both lists by nickname.
+- Each person shows their **games played** and **events** across every event (hover for
+  their W–L and when they last played), or "No games yet". The lists are sorted by **Most
+  games** by default (switch to **A–Z**), and guests who've come to 3+ events are tagged
+  **Regular**: the ones to consider making members. The totals come from the server when
+  the page opens, and again when events or the roster change.
+- Each list scrolls inside its own card once it gets long.
 
 The roster is saved on the server under its own key (`members`). Only signed-in admins
 ever receive it: visitors never see the list, genders or skill levels. Players who register

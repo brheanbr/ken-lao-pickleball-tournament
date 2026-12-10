@@ -24,6 +24,34 @@ function renderPage(members = PEOPLE) {
 
 const section = (name) => screen.getByRole('region', { name: new RegExp(`^${name}`) });
 
+describe('MembersPage games played', () => {
+  const STATS = {
+    a: { games: 4, events: 2, wins: 3, losses: 1, lastPlayed: '2026-12-01T10:00:00.000Z' },
+    b: { games: 12, events: 4, wins: 6, losses: 6, lastPlayed: '2026-12-05T10:00:00.000Z' },
+  };
+  const people = [...PEOPLE, person('d', 'Al New', 'member')];
+
+  it('shows each person’s games and events, most games first, and tags regular guests', async () => {
+    const user = userEvent.setup();
+    render(<MembersPage members={people} stats={STATS} onAdd={vi.fn()} onUpdate={vi.fn()} />);
+    const members = screen.getByRole('region', { name: 'All members' });
+    const names = () => within(members).getAllByRole('listitem').map((li) => li.querySelector('.person-name').textContent);
+    expect(names()).toEqual(['Ana Reyes', 'Al New']);
+    expect(within(members).getByText('4 games')).toBeTruthy();
+    expect(within(members).getByText('No games yet')).toBeTruthy();
+    const guests = screen.getByRole('region', { name: 'All guests' });
+    expect(within(guests).getByText('12 games')).toBeTruthy();
+    expect(within(guests).getByText('Regular')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'A–Z' }));
+    expect(names()).toEqual(['Al New', 'Ana Reyes']);
+  });
+
+  it('waits for the totals without breaking the list', () => {
+    render(<MembersPage members={people} stats={null} onAdd={vi.fn()} onUpdate={vi.fn()} />);
+    expect(screen.getAllByText('…').length).toBeGreaterThan(0);
+  });
+});
+
 describe('MembersPage', () => {
   it('lists active members and guests in their own sections', () => {
     renderPage();
