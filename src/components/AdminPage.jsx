@@ -1,9 +1,9 @@
 import TopBar from './TopBar';
 
 /**
- * The organizer-only pages (Dashboard, Members, Settings). Each is a
- * placeholder for now: the top bar with the menu, the page's title, and an
- * empty card ready for content.
+ * The frame of the organizer-only pages (Dashboard, Members, Settings, Super
+ * Settings): the top bar with the menu, the page's title, then its content,
+ * or an empty card for a page that has none yet.
  */
 export default function AdminPage({ title, description, status, menu, notice, children }) {
   return (

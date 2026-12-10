@@ -93,6 +93,10 @@ export function useLiveTournament() {
   const [subEventId, setSubEventId] = useState(null);
   // Each event's sub-organizer passcode; only full admins receive them.
   const [subPasscodes, setSubPasscodes] = useState({});
+  // The Dashboard's numbers for the range last asked for: { range, data }.
+  const [dashboard, setDashboard] = useState(null);
+  // The homepage's overall rankings, for the range last asked for: { range, data }.
+  const [rankings, setRankings] = useState(null);
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -191,6 +195,12 @@ export function useLiveTournament() {
       subPasscodes(msg) {
         setSubPasscodes(msg.passcodes);
       },
+      dashboard(msg) {
+        setDashboard({ range: msg.range, data: msg.data });
+      },
+      rankings(msg) {
+        setRankings({ range: msg.range, data: msg.data });
+      },
       registeredMany(msg) {
         const parts = [];
         if (msg.added.length) parts.push(`Registered ${msg.added.length} (On Hold)`);
@@ -259,6 +269,7 @@ export function useLiveTournament() {
         setMembers([]);
         setOwnerList([]);
         setSubPasscodes({});
+        setDashboard(null);
         if (stopped) return;
         setStatus('offline');
         retryTimer = setTimeout(connect, retryMs);
@@ -298,8 +309,12 @@ export function useLiveTournament() {
     setMembers([]);
     setOwnerList([]);
     setSubPasscodes({});
+    setDashboard(null);
     send({ type: 'lock' });
   }, [send]);
+
+  const requestDashboard = useCallback((range) => send({ type: 'dashboard', range }), [send]);
+  const requestRankings = useCallback((range) => send({ type: 'rankings', range }), [send]);
 
   const currentEvent = events?.find((e) => e.id === currentEventId) ?? null;
   const state = currentEvent ? eventState : null;
@@ -354,6 +369,12 @@ export function useLiveTournament() {
     // empty passcode removes it).
     subPasscodes,
     setSubPasscode: (eventId, passcode) => send({ type: 'setSubPasscode', eventId, passcode }),
+    // Full admins: the Dashboard's numbers for a range ('30d', '90d' or 'all').
+    dashboard,
+    requestDashboard,
+    // Anyone: the overall rankings ('all', '30d' or '7d') for the homepage.
+    rankings,
+    requestRankings,
     // This device's registration for the current event, if it still exists.
     myRegistration: mine && state?.players[mine.playerId] ? mine : null,
     organizer: { isOrganizer, isOwner, subEventId, authPending, authError, unlock, lock },

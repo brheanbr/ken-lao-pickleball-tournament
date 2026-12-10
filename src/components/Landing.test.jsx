@@ -106,9 +106,52 @@ describe('Landing', () => {
     expect(screen.queryByRole('button', { name: 'Register' })).toBeNull();
   });
 
-  it('says when nothing is live', () => {
+  it('hides Live now until an event is on, with the rankings leading the page', () => {
     renderLanding({ events: EVENTS.filter((e) => e.status === 'ended') });
-    expect(screen.getByText('No event is live right now')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Live now' })).toBeNull();
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings[0]).toBe('Rankings');
+    cleanup();
+    renderLanding();
+    const order = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(order.slice(0, 2)).toEqual(['Live now', 'Rankings']);
+  });
+
+  it('shows the top three on a podium and the rest of the top 15, with a period switch', async () => {
+    const user = userEvent.setup();
+    const onRankingsRange = vi.fn();
+    const player = (name, wins, losses, extra = {}) => ({
+      name,
+      type: 'member',
+      events: 2,
+      games: wins + losses,
+      wins,
+      losses,
+      pointsFor: wins * 11,
+      pointsAgainst: losses * 11,
+      qualified: true,
+      ...extra,
+    });
+    const players = Array.from({ length: 20 }, (_, i) => player(`P${i + 1}`, 20 - i, i));
+    renderLanding({ rankings: { events: 3, min: 5, players }, onRankingsRange });
+    const podium = screen.getByRole('list', { name: 'Top three' });
+    expect(within(podium).getByText('P1')).toBeTruthy();
+    // The rest scroll in their own box, under the podium.
+    const more = screen.getByRole('region', { name: 'More rankings' });
+    expect(within(more).getByRole('list', { name: '4th to 15th' }).children).toHaveLength(12);
+    expect(screen.queryByText('P16')).toBeNull();
+    expect(screen.getByText(/3 events · ranked by win %/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Weekly' }));
+    expect(onRankingsRange).toHaveBeenCalledWith('7d');
+  });
+
+  it('says when there are no rankings yet, and while they load', () => {
+    renderLanding({ rankings: { events: 0, min: 3, players: [] }, rankingsRange: '7d' });
+    expect(screen.getByText('No games played in this period yet.')).toBeTruthy();
+    expect(screen.getByText('Top players this week')).toBeTruthy();
+    cleanup();
+    renderLanding();
+    expect(screen.getByText('Loading rankings…')).toBeTruthy();
   });
 
   it('shows events open for registration in a carousel, soonest first, with Register', async () => {

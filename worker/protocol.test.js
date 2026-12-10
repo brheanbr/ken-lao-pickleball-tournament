@@ -7,6 +7,7 @@ import {
   NO_FAILURES,
   parseWeights,
   targetEventId,
+  wantsAllStates,
 } from './protocol.js';
 
 const PIN = 'secret-123';
@@ -221,6 +222,9 @@ describe('events', () => {
     expect(targetEventId(JSON.stringify({ type: 'action', eventId: 'e' }))).toBe('e');
     expect(targetEventId(JSON.stringify({ type: 'endEvent', eventId: 'e' }))).toBe('e');
     expect(targetEventId(JSON.stringify({ type: 'startEvent', eventId: 'e' }))).toBeNull();
+    expect(wantsAllStates(JSON.stringify({ type: 'dashboard' }))).toBe(true);
+    expect(wantsAllStates(JSON.stringify({ type: 'action' }))).toBe(false);
+    expect(wantsAllStates('not json')).toBe(false);
     expect(targetEventId('not json')).toBeNull();
   });
 });
@@ -664,6 +668,39 @@ describe('who changed a match', () => {
     act({ type: 'FINISH_MATCH', courtId: 1, scores: [11, 4], finishedAt: 'b' });
     expect(state.matchHistory[0]).not.toHaveProperty('matchupChangedBy');
     expect(state.matchHistory[0]).not.toHaveProperty('editedBy');
+  });
+});
+
+describe('dashboard', () => {
+  const events = [event('e', 'ended', { startedAt: new Date(1_000_000).toISOString(), fee: 100 })];
+  const allStates = { e: stateWith(4, [event('e', 'live')]) };
+
+  it('sends full admins the numbers, worked out from every event', () => {
+    const result = send({ type: 'dashboard', range: 'all' }, { session: ADMIN, events, allStates });
+    expect(result.replies[0]).toMatchObject({ type: 'dashboard', range: 'all' });
+    expect(result.replies[0].data.overview.events).toBe(1);
+    expect(result.replies[0].data.collections.total).toBe(400);
+    expect(send({ type: 'dashboard', range: 'forever' }, { session: ADMIN, events, allStates }).replies[0].range).toBe('30d');
+  });
+
+  it('is refused for visitors and sub-organizers', () => {
+    expect(send({ type: 'dashboard' }, { events, allStates }).replies[0].message).toMatch(/Only the admin/);
+    const sub = { isOrganizer: true, isOwner: false, subEventId: 'x', eventId: null };
+    const live = [...events, event('x', 'live')];
+    expect(send({ type: 'dashboard' }, { session: sub, events: live, allStates }).replies[0].message).toMatch(/main organizer/);
+  });
+});
+
+describe('homepage rankings', () => {
+  it('are for anyone, all time unless a known range is asked for', () => {
+    const events = [event('e', 'ended', { startedAt: new Date(1_000_000).toISOString() })];
+    const allStates = { e: stateWith(4, [event('e', 'live')]) };
+    const all = send({ type: 'rankings' }, { events, allStates });
+    expect(all.replies[0]).toMatchObject({ type: 'rankings', range: 'all' });
+    expect(all.replies[0].data.events).toBe(1);
+    expect(send({ type: 'rankings', range: '7d' }, { events, allStates }).replies[0].range).toBe('7d');
+    expect(send({ type: 'rankings', range: '90d' }, { events, allStates }).replies[0].range).toBe('all');
+    expect(wantsAllStates(JSON.stringify({ type: 'rankings' }))).toBe(true);
   });
 });
 

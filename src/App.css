@@ -30,6 +30,9 @@
   --hold: #fb923c;
   --guest: #38bdf8;
   --guest-soft: rgba(56, 189, 248, 0.14);
+  /* Dashboard chart series, checked for colour-blind separation on this surface. */
+  --chart-member: #65a30d;
+  --chart-guest: #0284c7;
 
   --gold: #fbbf24;
   --gold-soft: rgba(251, 191, 36, 0.12);
@@ -72,6 +75,8 @@
   --hold: #c2410c;
   --guest: #0369a1;
   --guest-soft: rgba(3, 105, 161, 0.1);
+  --chart-member: #65a30d;
+  --chart-guest: #0369a1;
 
   --gold: #ca8a04;
   --gold-soft: rgba(234, 179, 8, 0.14);
@@ -5846,4 +5851,503 @@ button.owner-fab:hover {
 .sub-organizer-current code {
   font-weight: 700;
   word-break: break-all;
+}
+
+/* ---------- Dashboard ---------- */
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dashboard .panel {
+  margin-bottom: 0;
+}
+
+.dashboard-range {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.dashboard-range button {
+  white-space: nowrap;
+}
+
+.dashboard-loading {
+  padding: 40px 0;
+  text-align: center;
+}
+
+.dashboard-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dashboard-empty h2,
+.dashboard-empty p {
+  margin: 0;
+}
+
+/* Overview: 2 across on phones, 3 on tablets, 6 on desktop. */
+.dashboard-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .dashboard-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1080px) {
+  .dashboard-tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.dashboard-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.dashboard-tile-value {
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.dashboard-tile-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dashboard-change {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dashboard-change.up {
+  color: var(--success);
+}
+
+.dashboard-change.down {
+  color: var(--danger);
+}
+
+.dashboard-section h2,
+.dashboard-list h3 {
+  margin: 0;
+}
+
+.dashboard-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.dashboard-hint {
+  margin: 4px 0 14px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.dashboard-toggle {
+  margin-top: 10px;
+}
+
+/* Legend: a coloured swatch beside text in the text colour. */
+.chart-legend {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.chart-swatch-member,
+.attendance-members {
+  background: var(--chart-member);
+}
+
+.chart-swatch-guest,
+.attendance-guests {
+  background: var(--chart-guest);
+}
+
+/* Attendance: stacked columns (guests on top), a recessive grid, and the
+   y axis on the left. Scrolls sideways when there are many events. */
+.attendance-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.attendance-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 180px;
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-0.45em);
+}
+
+.attendance-plot {
+  position: relative;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.attendance-grid {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 180px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.attendance-grid span {
+  border-top: 1px solid var(--border);
+}
+
+.attendance-bars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--bars), minmax(28px, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attendance-bars li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+button.attendance-bar {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 180px;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+button.attendance-bar:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+/* Thin columns with a 2px surface gap between the two parts, rounded at
+   the top and square on the baseline. */
+.attendance-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(24px, 70%);
+  min-height: 2px;
+}
+
+.attendance-stack span {
+  flex-basis: 0;
+  min-height: 2px;
+}
+
+.attendance-stack span:first-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.attendance-date {
+  min-height: 1.2em;
+  font-size: 0.68rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* The tooltip: who came, on hover or keyboard focus. */
+button.attendance-bar::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% - 24px);
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+button.attendance-bar:hover::after,
+button.attendance-bar:focus-visible::after {
+  opacity: 1;
+}
+
+.attendance-bars li:first-child button.attendance-bar::after {
+  left: 0;
+  transform: none;
+}
+
+.attendance-bars li:last-child button.attendance-bar::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+/* Tables: scroll sideways inside their card on phones. */
+.dashboard-table-wrap {
+  overflow-x: auto;
+  margin: 0 -4px;
+}
+
+.dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.dashboard-table th,
+.dashboard-table td {
+  padding: 9px 8px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.dashboard-table thead th {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.dashboard-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-table tfoot th,
+.dashboard-table tfoot td {
+  font-weight: 800;
+  border-bottom: 0;
+}
+
+button.dashboard-sort {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+
+button.dashboard-sort:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+
+.dashboard-table th[aria-sort] button.dashboard-sort {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.dashboard-event-link {
+  padding: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dashboard-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+/* Player activity: four short lists, two across on wider screens. */
+.dashboard-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 760px) {
+  .dashboard-activity {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dashboard-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.dashboard-list li:last-child {
+  border-bottom: 0;
+}
+
+.dashboard-detail {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .dashboard-range {
+    align-self: stretch;
+    display: flex;
+  }
+
+  .dashboard-range button {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 10px;
+  }
+
+  .dashboard-table th,
+  .dashboard-table td {
+    padding: 8px 5px;
+  }
+
+  .dashboard-tile-value {
+    font-size: 1.45rem;
+  }
+}
+
+/* ---------- Homepage rankings ---------- */
+.landing-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+
+.landing-heading-row .landing-heading {
+  margin: 0;
+}
+
+.rankings-periods button {
+  padding: 7px 14px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.rankings-board {
+  margin-bottom: 0;
+}
+
+.rankings-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 5vw, 2.4rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* 4th to 15th scroll on their own under the podium, which stays put. About
+   five rows show; a soft fade says there's more below. */
+.rankings-scroll {
+  max-height: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 4px 18px;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+.rankings-scroll:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+@media (max-width: 560px) {
+  .rankings-scroll {
+    max-height: 420px;
+  }
+}
+
+.rankings-board .results-empty {
+  margin: 24px 0 4px;
+  text-align: center;
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .rankings-periods {
+    flex: 1 1 100%;
+    display: flex;
+  }
+
+  .rankings-periods button {
+    flex: 1;
+    justify-content: center;
+  }
 }

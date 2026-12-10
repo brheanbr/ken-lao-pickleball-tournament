@@ -27,9 +27,15 @@ npm run build   # production build
 The app runs any number of events, one live at a time. Each event has its own players,
 courts, leaderboard and match history.
 
-- **Landing page:** everyone starts here. The live event is featured at the top (with
-  **Watch live** and **Register**), and **Past events** are cards showing each event's top
-  three players. Tap a card to open the event's full screen; **← All events** (or the
+- **Landing page:** everyone starts here. While an event is live it's featured at the top
+  (with **Watch live** and **Register**); with nothing live, that section is hidden and the
+  **Rankings** lead the page. **Rankings** show everyone's records added up across events,
+  for **All time** (the default), **Monthly** (the last 30 days) or **Weekly** (the last 7
+  days): the top three on a podium (ties share a medal) that stays in view, then the rest
+  of the top 15 in their own scrolling list.
+  They're ranked by win %, and players need half the games of the most active player (at
+  least 3) to rank above the rest. Below come events **Open for registration**, then
+  **Past events**: cards showing each event's top three players. Tap a card to open the event's full screen; **← All events** (or the
   browser's Back) returns. Each event has its own link (`#/event/<id>`). Admins also see
   drafts and **+ New event** here.
 
@@ -128,7 +134,7 @@ device.
 Signed-in admins get a round **menu** button (☰) at the top right of every page, including
 the pinned bar on an event's screen. It opens a drawer (a bottom sheet on phones) with:
 
-- **Dashboard** (`#/dashboard`): where admins land after signing in. Empty for now.
+- **Dashboard** (`#/dashboard`): where admins land after signing in (see below).
 - **Members** (`#/members`): the members and guests roster (see below).
 - **Open Plays** (`#/open-plays`): the live event, drafts, past events and **+ New event**.
 - **Super Settings** (`#/super-settings`): every event in one list (search, and filter by
@@ -140,6 +146,31 @@ the pinned bar on an event's screen. It opens a drawer (a bottom sheet on phones
 - **Log out**, which returns to the visitors' landing page.
 
 Visitors who open an admin page's link are sent to the landing page.
+
+## Dashboard
+
+How open plays are going, worked out on the server from every event that has been played
+(live or ended; drafts and events open for registration don't count yet). Pick **30 days**,
+**3 months** or **All time** at the top; the choice is remembered on that device. The
+organizer and owner see it; sub-organizers and visitors can't.
+
+- **Overview:** events held, matches played, players (each person once), average players
+  per event, average match length and new guests, each with the change from the period
+  before (e.g. "▲ +20% vs previous 30 days").
+- **Attendance:** a column per event, members and guests stacked. Hover or focus a
+  column for the numbers, tap it to open the event, or **Show as table**.
+- **Overall rankings:** everyone's records added up across the period's events: events,
+  games, W–L, win % and point difference. Ranked by win %; players need half the games
+  of the most active player (at least 3) to rank above the rest (tagged "<N games").
+  Tap a column to sort; the top 20 show, with **Show all**.
+- **Player activity:** **Regulars** (most events), **Guests who come often** (3+ events,
+  worth inviting to be members), active members who **haven't played in 30+ days** (or
+  never), and **New faces** (first event in the period; not shown for All time).
+- **Collections:** each ended event's fee × the players who came, with a total. It's what
+  to expect: the app doesn't track who actually paid.
+
+Players are matched across events by their Members & Guests link, or by nickname for
+older events. The numbers refresh when events change (one ends, a result is corrected).
 
 ## Members
 
@@ -339,7 +370,7 @@ src/
   utils/leaderboard.js           Ranking and stats helpers (tested)
   state/tournamentReducer.js     All state changes, including auto-queueing (tested)
   state/useLiveTournament.js     Live connection to the server, organizer sign-in
-  components/Landing.jsx         The landing page: live event and past-event podiums (tested)
+  components/Landing.jsx         The landing page: live event, rankings and past-event podiums (tested)
   components/AdminMenu.jsx       The organizer's hamburger menu (tested)
   components/AdminPage.jsx       Admin page layout; Dashboard and Settings are placeholders
   components/MembersPage.jsx     The members and guests roster (tested)

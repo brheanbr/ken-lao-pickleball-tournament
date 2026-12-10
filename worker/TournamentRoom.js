@@ -18,6 +18,7 @@ import {
   parseWeights,
   targetEventId,
   viewerSession,
+  wantsAllStates,
 } from './protocol.js';
 
 const VIEWER = { isOrganizer: false, isOwner: false, subEventId: null, eventId: null };
@@ -49,6 +50,10 @@ export class TournamentRoom extends DurableObject {
     // ends a lockout early.
     this.failures = NO_FAILURES;
     this.states = new Map();
+    // The homepage rankings' replies by message, kept until anything they're
+    // worked out from changes, so visitors opening the page don't each load
+    // every event.
+    this.rankingsCache = new Map();
     ctx.blockConcurrencyWhile(async () => {
       this.events = (await ctx.storage.get('events')) ?? (await this.migrate());
       await this.addMissingResults();
@@ -119,6 +124,22 @@ export class TournamentRoom extends DurableObject {
     return this.states.get(eventId);
   }
 
+  // Every event's game state, for the Dashboard: from memory where loaded,
+  // the rest from storage in batches (a get takes at most 128 keys).
+  async loadAllStates() {
+    const states = {};
+    const missing = [];
+    for (const event of this.events) {
+      if (this.states.has(event.id)) states[event.id] = this.states.get(event.id);
+      else missing.push(`event:${event.id}`);
+    }
+    for (let i = 0; i < missing.length; i += 128) {
+      const found = await this.ctx.storage.get(missing.slice(i, i + 128));
+      for (const [key, state] of found) states[key.slice('event:'.length)] = state;
+    }
+    return states;
+  }
+
   async fetch(request) {
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('Expected a WebSocket upgrade.', { status: 426 });
@@ -138,7 +159,16 @@ export class TournamentRoom extends DurableObject {
     const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
     const session = ws.deserializeAttachment() ?? VIEWER;
     const eventId = targetEventId(text);
+    const rankingsKey = rankingsRequest(text);
+    if (rankingsKey && this.rankingsCache.has(rankingsKey)) {
+      ws.send(this.rankingsCache.get(rankingsKey));
+      return;
+    }
     const state = eventId ? await this.loadState(eventId) : null;
+    // The Dashboard is for admins (the protocol refuses anyone else); the
+    // rankings are for everyone.
+    const allStates =
+      wantsAllStates(text) && (session.isOrganizer || rankingsKey) ? await this.loadAllStates() : undefined;
 
     const result = handleMessage({
       message: text,
@@ -159,10 +189,21 @@ export class TournamentRoom extends DurableObject {
       newId: crypto.randomUUID(),
       newToken: crypto.randomUUID(),
       makeId: () => crypto.randomUUID(),
+      allStates,
     });
 
     this.failures = result.failures;
     ws.serializeAttachment(result.session);
+    // Anything the rankings are worked out from changing makes them stale.
+    const changed =
+      result.events !== this.events ||
+      result.members !== this.members ||
+      Boolean(result.deletedEventId) ||
+      Boolean(result.eventId && result.state && result.state !== state);
+    if (changed) this.rankingsCache.clear();
+    else if (rankingsKey && result.replies[0]?.type === 'rankings') {
+      this.rankingsCache.set(rankingsKey, JSON.stringify(result.replies[0]));
+    }
     if (result.events !== this.events) {
       this.events = result.events;
       await this.ctx.storage.put('events', this.events);
@@ -233,6 +274,7 @@ export class TournamentRoom extends DurableObject {
     if (!state) return;
     const synced = syncPlayerTypes(state, this.members);
     if (synced === state) return;
+    this.rankingsCache.clear();
     this.states.set(live.id, synced);
     await this.ctx.storage.put(`event:${live.id}`, synced);
     this.broadcastState(live.id, synced);
@@ -282,6 +324,16 @@ export class TournamentRoom extends DurableObject {
     for (const socket of this.ctx.getWebSockets()) {
       if ((socket.deserializeAttachment() ?? VIEWER).eventId === eventId) send(socket, message);
     }
+  }
+}
+
+/** The cache key for a homepage rankings request (its range), if it is one. */
+function rankingsRequest(text) {
+  try {
+    const msg = JSON.parse(text);
+    return msg?.type === 'rankings' ? `rankings:${msg.range}` : null;
+  } catch {
+    return null;
   }
 }
 

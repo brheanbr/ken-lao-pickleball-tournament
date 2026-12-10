@@ -6,6 +6,7 @@ import { isTakingPart } from '../state/tournamentReducer';
 import { initials } from '../utils/initials';
 import { joinNames, podiumGroups } from '../utils/leaderboard';
 import EventForm from './EventForm';
+import OverallRankings from './OverallRankings';
 import OrganizerLogin from './OrganizerLogin';
 import TopBar from './TopBar';
 import Medal from './Medal';
@@ -43,7 +44,8 @@ function byMonth(events) {
 }
 
 /**
- * The first screen visitors see: the live event up top, then past events
+ * The first screen visitors see: the live event up top (only while one is
+ * on), the overall rankings, events open for registration, then past events
  * with each one's top three. Picking an event opens its full screen.
  * For admins it's the Open Plays page: they also see drafts, create new
  * events, and get their `menu` in place of the sign-in button.
@@ -60,6 +62,9 @@ export default function Landing({
   onRegister,
   onCreate,
   menu = null,
+  rankings = null,
+  rankingsRange = 'all',
+  onRankingsRange = () => {},
 }) {
   const [creating, setCreating] = useState(false);
   const { isOrganizer } = organizer;
@@ -101,25 +106,17 @@ export default function Landing({
 
       {notice}
 
-      <section className="landing-section" aria-labelledby="live-heading">
-        <h2 id="live-heading" className="landing-heading">
-          Live now
-        </h2>
-        {live ? (
+      {/* Only while an event is on; otherwise the rankings lead the page. */}
+      {live && (
+        <section className="landing-section" aria-labelledby="live-heading">
+          <h2 id="live-heading" className="landing-heading">
+            Live now
+          </h2>
           <LiveCard event={live} state={liveState} onOpen={onOpen} onRegister={onRegister} />
-        ) : (
-          <div className="live-card live-card-empty">
-            <h3>No event is live right now</h3>
-            <p className="empty">
-              {past.length
-                ? 'Check back soon. Relive past events below.'
-                : isOrganizer
-                  ? 'Create an event to get started.'
-                  : 'Check back soon.'}
-            </p>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
+
+      <OverallRankings data={rankings} range={rankingsRange} onRange={onRankingsRange} />
 
       {upcoming.length > 0 && (
         <UpcomingCarousel events={upcoming} onOpen={onOpen} onRegister={onRegister} />

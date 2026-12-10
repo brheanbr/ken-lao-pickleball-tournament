@@ -10,6 +10,7 @@ import AdminMenu from './components/AdminMenu';
 import AdminPage from './components/AdminPage';
 import MembersPage from './components/MembersPage';
 import SuperSettings from './components/SuperSettings';
+import DashboardPage, { readRange, writeRange } from './components/DashboardPage';
 import EventDetails, { EventInfo } from './components/EventDetails';
 import RegistrationModal from './components/RegistrationModal';
 import OwnerQuickAdd from './components/OwnerQuickAdd';
@@ -61,7 +62,7 @@ const goTo = (page, eventId) => {
 const redirect = (page) => window.location.replace(hashFor(page));
 
 const ADMIN_PAGE_TEXT = {
-  dashboard: { title: 'Dashboard', description: 'Your home as organizer.' },
+  dashboard: { title: 'Dashboard', description: 'How your open plays are going: attendance, players, rankings and fees.' },
   members: { title: 'Members', description: 'Members and guests, for overall rankings.' },
   settings: { title: 'Settings', description: 'How the app runs your events.' },
   'super-settings': {
@@ -92,6 +93,10 @@ export default function App() {
   const [registerFor, setRegisterFor] = useState(null);
   // The event opened in Super Settings.
   const [inspectId, setInspectId] = useState(null);
+  // The Dashboard's time range, remembered on this device.
+  const [dashboardRange, setDashboardRange] = useState(readRange);
+  // The homepage rankings' period; All time each visit.
+  const [rankingsRange, setRankingsRange] = useState('all');
   const [route, setRoute] = useState(readRoute);
   const routeId = route.eventId;
 
@@ -150,6 +155,21 @@ export default function App() {
     else if (adminOnly && !isOrganizer) redirect('home');
     else if (route.page === 'home' && isOrganizer) redirect('dashboard');
   }, [route.page, routeId, events, Boolean(routed), authPending, isOrganizer, subEventId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The Dashboard asks for its numbers on opening, for a new range, and again
+  // whenever the events change (one ends, results are corrected).
+  const onDashboard = route.page === 'dashboard' && isOrganizer && !subEventId && status === 'live';
+  useEffect(() => {
+    if (onDashboard) live.requestDashboard(dashboardRange);
+  }, [onDashboard, dashboardRange, events]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The homepage (and Open Plays) shows the overall rankings: asked for on
+  // arriving, for a new period, and again whenever the events change.
+  const onEventsList = route.page === 'home' || route.page === 'open-plays';
+  const rankingsReady = onEventsList && !routeId && status === 'live';
+  useEffect(() => {
+    if (rankingsReady) live.requestRankings(rankingsRange);
+  }, [rankingsReady, rankingsRange, events]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A newly created event opens straight away.
   useEffect(() => {
@@ -242,7 +262,19 @@ export default function App() {
     return (
       <AdminPage {...ADMIN_PAGE_TEXT[route.page]} status={status} menu={menu} notice={noticeBar}>
         {/* The other pages show their "Nothing here yet" card for now. */}
-        {route.page === 'members' ? (
+        {route.page === 'dashboard' ? (
+          <DashboardPage
+            range={dashboardRange}
+            onRange={(range) => {
+              setDashboardRange(range);
+              writeRange(range);
+            }}
+            data={live.dashboard?.range === dashboardRange ? live.dashboard.data : null}
+            onOpenEvent={open}
+            onOpenPlays={() => navigate('open-plays')}
+            onMembers={() => navigate('members')}
+          />
+        ) : route.page === 'members' ? (
           <MembersPage
             members={live.members}
             onAdd={live.addMember}
@@ -279,6 +311,9 @@ export default function App() {
           onRegister={!isOrganizer ? setRegisterFor : null}
           onCreate={live.createEvent}
           menu={menu || null}
+          rankings={live.rankings?.range === rankingsRange ? live.rankings.data : null}
+          rankingsRange={rankingsRange}
+          onRankingsRange={setRankingsRange}
         />
         {signingUpHere && registration}
       </>

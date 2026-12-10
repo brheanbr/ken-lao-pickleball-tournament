@@ -38,6 +38,7 @@ import {
   validateSubPasscode,
 } from './events.js';
 import { addPerson, deletePerson, findByName, updatePerson } from './members.js';
+import { buildDashboard, buildRankings, DEFAULT_RANGE, RANGES } from './dashboard.js';
 import { matchPeople, MIN_LOOKUP } from '../src/utils/nicknames.js';
 
 // After this many wrong passcodes within the window, all passcode attempts
@@ -76,6 +77,20 @@ const EVENT_MESSAGES = new Set([
   'registerMany',
   'updateEvent',
 ]);
+
+// Messages worked out from every event's game state.
+const ALL_STATES_MESSAGES = new Set(['dashboard', 'rankings']);
+// The homepage's overall rankings: all time, the last 30 days or 7 days.
+export const RANKINGS_RANGES = ['all', '30d', '7d'];
+
+/** Whether a message needs every event's game state (Dashboard, rankings). */
+export function wantsAllStates(message) {
+  try {
+    return ALL_STATES_MESSAGES.has(JSON.parse(message)?.type);
+  } catch {
+    return false;
+  }
+}
 
 /** The event whose game state a message needs, if any. */
 export function targetEventId(message) {
@@ -223,6 +238,7 @@ const ADMIN_ONLY = new Set([
   'deleteMember',
   'addPlayer',
   'setSubPasscode',
+  'dashboard',
 ]);
 
 // Only for the app's owner, signed in with the owner passcode.
@@ -382,6 +398,21 @@ const HANDLERS = {
       summary[joined.waitlisted ? 'waitlisted' : 'added'].push(person.name);
     }
     return reply(next, { type: 'registeredMany', eventId: msg.eventId, ...summary });
+  },
+
+  // The organizers' Dashboard, worked out from every event's game state
+  // (`allStates`, loaded by the room for this message only).
+  dashboard: (result, msg, { allStates = {}, now }) => {
+    const range = Object.hasOwn(RANGES, msg.range) ? msg.range : DEFAULT_RANGE;
+    const data = buildDashboard({ events: result.events, states: allStates, members: result.members, now, range });
+    return reply(result, { type: 'dashboard', range, data });
+  },
+
+  // The homepage's overall rankings, for anyone (see buildRankings).
+  rankings: (result, msg, { allStates = {}, now }) => {
+    const range = RANKINGS_RANGES.includes(msg.range) ? msg.range : 'all';
+    const data = buildRankings({ events: result.events, states: allStates, members: result.members, now, range });
+    return reply(result, { type: 'rankings', range, data });
   },
 
   // "Are you …?" suggestions while a visitor types their nickname. Only

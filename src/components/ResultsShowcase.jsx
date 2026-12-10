@@ -217,7 +217,7 @@ export default function ResultsShowcase({
 }
 
 /** One medal, with everyone who shares it ("Ana & Ben"). */
-function PodiumSpot({ group }) {
+export function PodiumSpot({ group }) {
   const { place, players: [first, ...rest] } = group;
   const shared = rest.length > 0;
   const champion = place === 0;
@@ -267,7 +267,7 @@ function PodiumSpot({ group }) {
   );
 }
 
-function RankRow({ player, rank, unranked = false, options }) {
+export function RankRow({ player, rank, unranked = false, options }) {
   return (
     <li className={unranked ? 'ranking-row ranking-row-unranked' : 'ranking-row'}>
       <span className="ranking-rank">{rank}</span>
