@@ -16,6 +16,7 @@ import Medal from './Medal';
 import HideTeamUps from './HideTeamUps';
 import MemberBadge from './MemberBadge';
 import { isGuest } from './PlayerName';
+import { CLUB } from '../club';
 
 const MEDALS = ['gold', 'silver', 'bronze'];
 const PLACES = ['1st', '2nd', '3rd'];
@@ -205,8 +206,8 @@ export default function ResultsShowcase({
               {head}
               {top}
               <p className="results-brand">
-                <img src="/skibidinks-logo.jpg" alt="" />
-                SKIBIDINKS <span className="accent">Pickleball</span>
+                <img src={CLUB.logo} alt="" />
+                {CLUB.name} <span className="accent">{CLUB.sport}</span>
               </p>
             </section>
           </div>,

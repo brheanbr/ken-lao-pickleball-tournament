@@ -2,6 +2,7 @@ import { formatEventDate } from '../utils/eventDate';
 import { formatFee } from '../utils/eventInfo';
 import { initials } from '../utils/initials';
 import MemberBadge from './MemberBadge';
+import { CLUB, clubTitle } from '../club';
 
 /**
  * What visitors see when they open an event that's open for registration:
@@ -26,9 +27,9 @@ export default function EventDetails({
   return (
     <main className="app event-details-page view-enter">
       <div className="details-brand">
-        <img src="/skibidinks-logo.jpg" alt="SKIBIDINKS Pickleball logo" />
+        <img src={CLUB.logo} alt={`${clubTitle} logo`} />
         <span>
-          SKIBIDINKS <span className="accent">Pickleball</span>
+          {CLUB.name} <span className="accent">{CLUB.sport}</span>
         </span>
       </div>
       {nav}

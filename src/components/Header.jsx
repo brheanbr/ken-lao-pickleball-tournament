@@ -1,4 +1,5 @@
 import OrganizerLogin from './OrganizerLogin';
+import { CLUB, clubTitle } from '../club';
 
 const CONNECTION_LABELS = {
   connecting: 'Connecting…',
@@ -38,8 +39,8 @@ export default function Header({
     <header className="header">
       <div className="header-brand">
         <img
-          src="/skibidinks-logo.jpg"
-          alt="SKIBIDINKS Pickleball logo"
+          src={CLUB.logo}
+          alt={`${clubTitle} logo`}
           className="header-logo"
         />
         <div className="header-title">
@@ -48,7 +49,7 @@ export default function Header({
             {organizer?.isOrganizer && (organizer.subEventId ? ' · Sub-organizer' : ' · Admin')}
           </p>
           <h1>
-            SKIBIDINKS <span className="accent">Pickleball</span>
+            {CLUB.name} <span className="accent">{CLUB.sport}</span>
           </h1>
           {eventName && <p className="event-name">{eventName}</p>}
         </div>

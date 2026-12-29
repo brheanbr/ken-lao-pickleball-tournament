@@ -18,7 +18,20 @@
   "observability": { "enabled": true },
   // Keep variables set in the dashboard (like MATCH_WEIGHTS) across deploys.
   // Without this, every deploy would erase them.
-  "keep_vars": true
+  "keep_vars": true,
+  // SlowFloks, another club's site, deployed from the same code to that club's
+  // own Cloudflare account (see the README's "Another club"). Its build sets
+  // CLOUDFLARE_ENV=slowfloks. Bindings and migrations aren't inherited, so they're
+  // repeated here; its data, passcodes and free limits are its own.
+  "env": {
+    "slowfloks": {
+      "name": "slowfloks-pickleball",
+      "durable_objects": {
+        "bindings": [{ "name": "TOURNAMENT", "class_name": "TournamentRoom" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TournamentRoom"] }]
+    }
+  }
   // The organizer passcode is the ORGANIZER_PIN secret, set in the Cloudflare
   // dashboard (or .dev.vars locally). It is never stored in the repo.
   // OWNER_PIN, set the same way, is the owner's passcode: an organizer login

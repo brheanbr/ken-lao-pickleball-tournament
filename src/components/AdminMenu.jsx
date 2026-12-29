@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { CLUB } from '../club';
 
 const icon = (paths) => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -121,9 +122,9 @@ export default function AdminMenu({ current, onNavigate, onLogout, isSubOrganize
             <nav id={drawerId} ref={drawerRef} className="menu-drawer" aria-label="Admin menu">
               <div className="menu-drawer-head">
                 <span className="menu-drawer-brand">
-                  <img src="/skibidinks-logo.jpg" alt="" />
+                  <img src={CLUB.logo} alt="" />
                   <span>
-                    <strong>SKIBIDINKS</strong>
+                    <strong>{CLUB.name}</strong>
                     <span className="menu-drawer-role">{isSubOrganizer ? 'Sub-organizer' : 'Admin'}</span>
                   </span>
                 </span>

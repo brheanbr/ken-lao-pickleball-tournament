@@ -1,4 +1,5 @@
 import ThemeToggle from './ThemeToggle';
+import { CLUB } from '../club';
 
 /**
  * The slim bar at the top of the landing and organizer pages: brand on the
@@ -8,9 +9,9 @@ export default function TopBar({ status = 'live', children }) {
   return (
     <nav className="landing-nav" aria-label="Top">
       <span className="landing-brand">
-        <img src="/skibidinks-logo.jpg" alt="" className="landing-logo" />
+        <img src={CLUB.logo} alt="" className="landing-logo" />
         <span>
-          SKIBIDINKS <span className="accent">Pickleball</span>
+          {CLUB.name} <span className="accent">{CLUB.sport}</span>
         </span>
       </span>
       <span className="landing-nav-actions">

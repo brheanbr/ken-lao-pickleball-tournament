@@ -254,6 +254,45 @@ The passcode stops working when the event ends (or is deleted), and anyone signe
 it is signed out and told why. Changing or removing the passcode signs them out too.
 Passcodes are kept on the server and only sent to the organizer and owner.
 
+## Another club
+
+Another organizer can run their own site with the same features, for their own players,
+from this same code. Every push to `main` updates both sites; nothing else is shared.
+
+- **Separate everything:** their site runs in **their own free Cloudflare account**, so it
+  has its own storage (events, members, passcodes), its own free daily limits, and its own
+  `ORGANIZER_PIN` / `OWNER_PIN`. It can't read, overwrite or slow down this site.
+- **Their own branding:** the club's name, the word after it, the logo and an optional
+  accent colour are build settings (see `src/club.js`). This site's values live in `.env`;
+  with nothing set, a site is SKIBIDINKS.
+
+Setting one up (the other organizer, in their Cloudflare dashboard):
+
+1. Create a free Cloudflare account.
+2. Get access to this repo on GitHub (as a collaborator, or fork it).
+3. Add the club's logo to the repo as `public/clubs/<club>.png` (square, with the
+   artwork filling most of it: it's shown in a circle). SlowFloks's is already there:
+   `public/clubs/slowfloks.png`.
+4. **Workers & Pages → Create → Import a repository**, pick the repo, and keep the build
+   command `npm run build` and deploy command `npx wrangler deploy`. Name the Worker
+   `slowfloks-pickleball` (the name under `env.slowfloks` in `wrangler.jsonc`; a new
+   club gets its own entry there, copied from that one).
+5. Under the Worker's **Settings → Build → Variables**, add the build variables:
+   - `CLOUDFLARE_ENV` = `slowfloks`, which picks that Worker's settings in
+     `wrangler.jsonc`
+   - `VITE_CLUB_NAME` = `SlowFloks`
+   - `VITE_CLUB_SPORT` = `Pickleball`
+   - `VITE_CLUB_LOGO` = `/clubs/slowfloks.png`
+   - `VITE_CLUB_ACCENT` (optional), e.g. `#2563eb`; text on it turns dark or white,
+     whichever reads better. SlowFloks leaves it out: its lime matches the app's.
+6. Under **Settings → Variables and Secrets**, add the secrets `ORGANIZER_PIN` and
+   `OWNER_PIN` (their own passcodes).
+7. Deploy. The site is at `slowfloks-pickleball.<their-subdomain>.workers.dev`; a custom
+   domain can be added under **Settings → Domains & Routes**.
+
+To try a club's look locally:
+`VITE_CLUB_NAME=SlowFloks VITE_CLUB_LOGO=/clubs/slowfloks.png npm run dev`.
+
 ## How it works
 
 - **New players start On Hold:** everyone who registers, is added with **Add Player**, comes
